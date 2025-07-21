@@ -13,6 +13,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   bool _isLoading = false;
   bool _emailSent = false;
 
+  // Theme colors - Clean and minimal
+  static const Color primaryColor = Color(0xFF2D3748);
+  static const Color accentColor = Color(0xFF4A5568);
+  static const Color backgroundColor = Color(0xFFF7FAFC);
+  static const Color cardColor = Colors.white;
+  static const Color textPrimary = Color(0xFF2D3748);
+  static const Color textSecondary = Color(0xFF718096);
+  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color successColor = Color(0xFF48BB78);
+  static const Color errorColor = Color(0xFFE53E3E);
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -40,7 +51,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('An error occurred. Please try again.'),
-          backgroundColor: Colors.red,
+          backgroundColor: errorColor,
         ),
       );
     } finally {
@@ -53,12 +64,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: backgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: backgroundColor,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: Colors.black87),
+          icon: Icon(Icons.arrow_back, color: primaryColor),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -75,7 +86,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: Color(0xFFFF6B35),
+                  color: primaryColor,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -87,14 +98,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               
               SizedBox(height: 40),
               
-              if (!_emailSent) ...[
+              if (!_emailSent) ...[  
                 // Reset password form
                 Text(
                   'Forgot Password?',
                   style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
-                    color: Colors.black87,
+                    color: textPrimary,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -105,7 +116,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   'Enter your email address and we\'ll send you a link to reset your password.',
                   style: TextStyle(
                     fontSize: 16,
-                    color: Colors.grey[600],
+                    color: textSecondary,
                     height: 1.4,
                   ),
                   textAlign: TextAlign.center,
@@ -123,7 +134,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
-                          color: Colors.black87,
+                          color: textPrimary,
                         ),
                       ),
                       SizedBox(height: 8),
@@ -143,13 +154,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _handleForgotPassword,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Color(0xFFFF6B35),
+                      backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       elevation: 0,
                       shadowColor: Colors.transparent,
+                      disabledBackgroundColor: primaryColor.withOpacity(0.6),
                     ),
                     child: _isLoading
                         ? SizedBox(
@@ -169,14 +181,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           ),
                   ),
                 ),
-              ] else ...[
+              ] else ...[  
                 // Email sent confirmation
                 Text(
                   'Check Your Email',
                   style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
-                    color: Colors.black87,
+                    color: textPrimary,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -187,7 +199,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   'We\'ve sent a password reset link to:',
                   style: TextStyle(
                     fontSize: 16,
-                    color: Colors.grey[600],
+                    color: textSecondary,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -199,7 +211,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: Colors.black87,
+                    color: textPrimary,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -210,7 +222,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   'Please check your email and follow the instructions to reset your password.',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.grey[600],
+                    color: textSecondary,
                     height: 1.4,
                   ),
                   textAlign: TextAlign.center,
@@ -225,10 +237,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   child: ElevatedButton(
                     onPressed: () => Navigator.pop(context),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Color(0xFFFF6B35),
+                      backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       elevation: 0,
                       shadowColor: Colors.transparent,

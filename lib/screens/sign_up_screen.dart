@@ -22,6 +22,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
   bool _isLoading = false;
   String _errorMessage = '';
 
+  // Theme colors - Clean and minimal
+  static const Color primaryColor = Color(0xFF2D3748);
+  static const Color accentColor = Color(0xFF4A5568);
+  static const Color backgroundColor = Color(0xFFF7FAFC);
+  static const Color cardColor = Colors.white;
+  static const Color textPrimary = Color(0xFF2D3748);
+  static const Color textSecondary = Color(0xFF718096);
+  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color successColor = Color(0xFF48BB78);
+  static const Color errorColor = Color(0xFFE53E3E);
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -81,16 +92,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Colors.white,
+        systemNavigationBarColor: backgroundColor,
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: backgroundColor,
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: backgroundColor,
           elevation: 0,
           leading: IconButton(
-            icon: Icon(Icons.arrow_back, color: Colors.black87),
+            icon: Icon(Icons.arrow_back, color: primaryColor),
             onPressed: () => Navigator.pop(context),
           ),
         ),
@@ -109,7 +120,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     width: 80,
                     height: 80,
                     decoration: BoxDecoration(
-                      color: Color(0xFFFF6B35),
+                      color: primaryColor,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -127,7 +138,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                      color: textPrimary,
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -138,7 +149,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     'Sign up to get started',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.grey[600],
+                      color: textSecondary,
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -154,7 +165,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
-                          color: Colors.black87,
+                          color: textPrimary,
                         ),
                       ),
                       SizedBox(height: 8),
@@ -182,7 +193,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
-                          color: Colors.black87,
+                          color: textPrimary,
                         ),
                       ),
                       SizedBox(height: 8),
@@ -210,7 +221,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
-                          color: Colors.black87,
+                          color: textPrimary,
                         ),
                       ),
                       SizedBox(height: 8),
@@ -238,20 +249,21 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
-                          color: Colors.black87,
+                          color: textPrimary,
                         ),
                       ),
-                      SizedBox(height: 8),                  ConfirmPasswordInputField(
-                    controller: _confirmPasswordController,
-                    passwordController: _passwordController,
-                    onChanged: (value) {
-                      if (_errorMessage.isNotEmpty) {
-                        setState(() {
-                          _errorMessage = '';
-                        });
-                      }
-                    },
-                  ),
+                      SizedBox(height: 8),                  
+                      ConfirmPasswordInputField(
+                        controller: _confirmPasswordController,
+                        passwordController: _passwordController,
+                        onChanged: (value) {
+                          if (_errorMessage.isNotEmpty) {
+                            setState(() {
+                              _errorMessage = '';
+                            });
+                          }
+                        },
+                      ),
                     ],
                   ),
                   
@@ -263,14 +275,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       padding: EdgeInsets.all(12),
                       margin: EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
-                        color: Colors.red[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red[300]!),
+                        color: errorColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: errorColor.withOpacity(0.3)),
                       ),
                       child: Text(
                         _errorMessage,
                         style: TextStyle(
-                          color: Colors.red[700],
+                          color: errorColor,
                           fontSize: 14,
                         ),
                         textAlign: TextAlign.center,
@@ -284,13 +296,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     child: ElevatedButton(
                       onPressed: _isLoading ? null : _handleSignUp,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Color(0xFFFF6B35),
+                        backgroundColor: primaryColor,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         elevation: 0,
                         shadowColor: Colors.transparent,
+                        disabledBackgroundColor: primaryColor.withOpacity(0.6),
                       ),
                       child: _isLoading
                           ? SizedBox(
@@ -321,7 +334,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         'Already have an account? ',
                         style: TextStyle(
                           fontSize: 14,
-                          color: Colors.grey[600],
+                          color: textSecondary,
                         ),
                       ),
                       GestureDetector(
@@ -330,7 +343,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           'Sign In',
                           style: TextStyle(
                             fontSize: 14,
-                            color: Color(0xFFFF6B35),
+                            color: primaryColor,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

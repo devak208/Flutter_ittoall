@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../services/cart_service.dart';
 import '../services/auth_service.dart';
-import '../services/product_service.dart';
+import '../services/product_cache_service.dart';
+import '../services/product_service.dart'; // Add this import
+import '../models/product.dart'; // Add this import
 import 'cart_screen.dart';
 import 'sign_in_screen.dart';
 
@@ -22,18 +24,23 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
   final CartService cartService = CartService();
 
   // Theme colors - matching cart screen
-  static const Color primaryColor = Color(0xFF2D3748);
-  static const Color accentColor = Color(0xFF4A5568);
-  static const Color backgroundColor = Color(0xFFF7FAFC);
-  static const Color cardColor = Colors.white;
-  static const Color textPrimary = Color(0xFF2D3748);
-  static const Color textSecondary = Color(0xFF718096);
-  static const Color borderColor = Color(0xFFE2E8F0);
   static const Color successColor = Color(0xFF48BB78);
   static const Color errorColor = Color(0xFFE53E3E);
+  static const Color textPrimary = Color(0xFF2D3748);
+  static const Color textSecondary = Color(0xFF718096);
 
   @override
   Widget build(BuildContext context) {
+    // Calculate scan area based on the frame size
+    final scanWindow = Rect.fromCenter(
+      center: Offset(
+        MediaQuery.of(context).size.width / 2,
+        (MediaQuery.of(context).size.height - 100) / 2, // Adjust for top bar
+      ),
+      width: 280,
+      height: 280,
+    );
+    
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
@@ -53,6 +60,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                   }
                 }
               },
+              scanWindow: scanWindow,
             ),
 
             // Overlay with scanner frame and UI elements
@@ -265,6 +273,32 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     super.dispose();
   }
 
+  // Sound feedback methods
+  Future<void> _playSuccessSound() async {
+    try {
+      // Primary feedback: haptic
+      HapticFeedback.lightImpact();
+      
+      // Secondary feedback: system notification sound
+      // This will only work if the device has notification sounds enabled
+      SystemSound.play(SystemSoundType.click);
+    } catch (e) {
+      print('Feedback error: $e');
+    }
+  }
+
+  Future<void> _playErrorSound() async {
+    try {
+      // Primary feedback: stronger haptic for errors
+      HapticFeedback.vibrate();
+      
+      // Secondary feedback: system alert sound  
+      SystemSound.play(SystemSoundType.alert);
+    } catch (e) {
+      print('Feedback error: $e');
+    }
+  }
+
   List<Widget> _buildScannerCorners() {
     return [
       // Top-left corner
@@ -356,6 +390,8 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
             fontSize: 14,
             color: Colors.white.withOpacity(0.7),
           ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );
@@ -422,14 +458,18 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     });
 
     try {
-      // Try to find the product by code
-      final result = await ProductService.getProductByCode(barcode);
+      // Try to find the product by code from local cache
+      final product = ProductCacheService.instance.getProductByCode(barcode);
       
-      if (result['success'] == true) {
-        final product = result['product'];
+      if (product != null) {
+        // Product found in cache
         
         // Check if product already exists in cart
-        bool isNewProduct = await cartService.addProduct(barcode);
+       bool isNewProduct = await cartService.addProductFromCache(product);
+
+        
+        // Play success sound
+        _playSuccessSound();
         
         setState(() {
           isProcessing = false;
@@ -443,19 +483,22 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
         });
         
         // Auto resume scanning after 2 seconds
-        Future.delayed(Duration(seconds: 2), () {
+        Future.delayed(Duration(seconds: 1), () {
           if (mounted) {
             _resumeScanning();
           }
         });
         
       } else {
-        // Product not found in database
+        // Product not found in local cache
         setState(() {
           isProcessing = false;
           statusMessage = 'Product not found!\nCode: $barcode\n\nThis product is not in our database.';
           statusColor = errorColor;
         });
+        
+        // Play error sound
+        _playErrorSound();
         
         // Show error for longer duration
         Future.delayed(Duration(seconds: 3), () {

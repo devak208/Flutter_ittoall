@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/product.dart';
 import '../services/cart_service.dart';
+import 'checkout_screen.dart'; // Add this import
 
 class CartScreen extends StatefulWidget {
   @override
@@ -479,7 +480,7 @@ class _CartScreenState extends State<CartScreen> {
                         ),
                       ),
                     ],
-                  ),
+                  )
                 ],
               ),
             ),
@@ -576,7 +577,16 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
+  // Keep only one _showCheckoutDialog method - the one that navigates to CheckoutScreen
   void _showCheckoutDialog() {
+    // Navigate to checkout screen instead of showing dialog
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => CheckoutScreen()),
+    );
+  }
+
+  /* void _showCheckoutDialog() {
     showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -746,7 +756,7 @@ class _CartScreenState extends State<CartScreen> {
       },
     );
   }
-
+ */
   void _showSnackBar(String message, {required Color backgroundColor}) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

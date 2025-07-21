@@ -15,36 +15,46 @@ class EmailInputField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Theme colors from home screen
+    const Color primaryColor = Color(0xFF2D3748);
+    const Color borderColor = Color(0xFFE2E8F0);
+    const Color errorColor = Color(0xFFE53E3E);
+    
     return TextFormField(
       controller: controller,
       keyboardType: TextInputType.emailAddress,
       onChanged: onChanged,
-      cursorColor: Color(0xFFFF6B35), // Orange cursor color
+      cursorColor: primaryColor,
       decoration: InputDecoration(
         hintText: 'Enter your email address',
+        hintStyle: TextStyle(color: Color(0xFF718096)),
         contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Colors.grey[300]!),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: borderColor),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Colors.grey[300]!),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: borderColor),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Color(0xFFFF6B35), width: 2), // Orange focus border
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: primaryColor, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Colors.red, width: 1),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: errorColor, width: 1),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Colors.red, width: 2),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: errorColor, width: 2),
         ),
         filled: true,
         fillColor: Colors.white,
+      ),
+      style: TextStyle(
+        color: Color(0xFF2D3748),
+        fontSize: 16,
       ),
       validator: validator ?? _defaultValidator,
     );

@@ -92,73 +92,121 @@ class _AccessRequestScreenState extends State<AccessRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => FocusScope.of(context).unfocus(), // Dismiss keyboard when tapping outside
+      onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         backgroundColor: Colors.white,
-        resizeToAvoidBottomInset: false, // Don't resize automatically
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          leading: Navigator.canPop(context) ? IconButton(
+            icon: Icon(Icons.arrow_back, color: Color(0xFF2D3748)),
+            onPressed: () => Navigator.pop(context),
+          ) : null,
+        ),
         body: SafeArea(
           child: Form(
             key: _formKey,
             child: ListView(
-              padding: EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+              padding: EdgeInsets.symmetric(horizontal: 24.0),
               children: [
-                // Top spacing
                 SizedBox(height: 40),
                 
-                // App logo/icon placeholder
-                Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.security,
-                    size: 60,
-                    color: Colors.grey[600],
+                // App logo/icon
+                Center(
+                  child: Container(
+                    width: 100,
+                    height: 100,
+                    decoration: BoxDecoration(
+                      color: Color(0xFF2D3748),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0xFF2D3748).withOpacity(0.2),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      Icons.security,
+                      size: 50,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
                 
-                SizedBox(height: 40),
+                SizedBox(height: 32),
                 
-                // Email input section
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Email Address',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    SizedBox(height: 8),
-                    EmailInputField(
-                      controller: _emailController,
-                      onChanged: (value) {
-                        // Clear status message when user starts typing
-                        if (_statusMessage.isNotEmpty) {
-                          setState(() {
-                            _statusMessage = '';
-                          });
-                        }
-                      },
-                    ),
-                  ],
+                // Title
+                Text(
+                  'Device Registration',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2D3748),
+                  ),
+                  textAlign: TextAlign.center,
                 ),
                 
-                SizedBox(height: 24),
+                SizedBox(height: 12),
                 
-                // Device ID display section
+                Text(
+                  'Please enter your email to request access',
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: Color(0xFF718096),
+                    height: 1.4,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                
+                SizedBox(height: 32),
+                
+                // Status message if present
+                if (_statusMessage.isNotEmpty)
+                  Container(
+                    margin: EdgeInsets.only(bottom: 24),
+                    padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                    decoration: BoxDecoration(
+                      color: _isSuccess ? Color(0xFFE6F6EC) : Color(0xFFFEEAEA),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: _isSuccess ? Color(0xFFD1FAE5) : Color(0xFFFEE2E2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            _isSuccess ? Icons.check : Icons.error_outline,
+                            color: _isSuccess ? Color(0xFF059669) : Color(0xFFDC2626),
+                            size: 20,
+                          ),
+                        ),
+                        SizedBox(width: 16),
+                        Expanded(
+                          child: Text(
+                            _statusMessage,
+                            style: TextStyle(
+                              color: _isSuccess ? Color(0xFF059669) : Color(0xFFDC2626),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                
+                // Device ID display
                 Container(
-                  width: double.infinity,
                   padding: EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.grey[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey[300]!),
+                    color: Color(0xFFF7FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Color(0xFFE2E8F0)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,17 +215,17 @@ class _AccessRequestScreenState extends State<AccessRequestScreen> {
                         'Device ID',
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF4A5568),
                         ),
                       ),
-                      SizedBox(height: 4),
+                      SizedBox(height: 8),
                       Text(
                         _deviceId,
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 14,
+                          color: Color(0xFF718096),
                           fontFamily: 'monospace',
-                          color: Colors.black87,
                         ),
                       ),
                     ],
@@ -186,36 +234,55 @@ class _AccessRequestScreenState extends State<AccessRequestScreen> {
                 
                 SizedBox(height: 24),
                 
+                // Email input
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Email Address',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF2D3748),
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    EmailInputField(
+                      controller: _emailController,
+                    ),
+                  ],
+                ),
+                
+                SizedBox(height: 32),
+                
                 // Request button
-                RequestButton(
-                  onPressed: _isLoading ? null : _handleRequestAccess,
-                  isLoading: _isLoading,
-                ),
-                
-                SizedBox(height: 16),
-                
-                // Subtitle text
-                Text(
-                  "We'll notify you as soon as we're ready\nto approve you",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey[600],
-                    height: 1.4,
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _handleRequestAccess,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFF2D3748),
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: Color(0xFF2D3748).withOpacity(0.6),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      elevation: 0,
+                    ),
+                    child: _isLoading
+                        ? SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            'Request Access',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                          ),
                   ),
                 ),
-                
-                SizedBox(height: 24),
-                
-                // Status message
-                if (_statusMessage.isNotEmpty)
-                  StatusMessage(
-                    message: _statusMessage,
-                    isSuccess: _isSuccess,
-                  ),
-                
-                // Add some bottom padding
-                SizedBox(height: 40),
               ],
             ),
           ),

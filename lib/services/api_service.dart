@@ -4,7 +4,7 @@ import '../models/api_models.dart';
 import '../utils/device_utils.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.138.11:5000/api/v1';
+  static const String baseUrl = 'http://api.devdock.site/api/v1';
   
   static Future<DeviceApprovalResponse> checkDeviceApproval(String androidId) async {
     try {
@@ -45,8 +45,12 @@ class ApiService {
   
   static Future<DeviceRegistrationResponse> registerDevice(String email) async {
     try {
+      print('=== ApiService.registerDevice() called ===');
+      print('Email: $email');
+      
       // Get the actual device ID
       String androidId = await DeviceUtils.getDeviceId();
+      print('Device ID: $androidId');
       
       // Prepare the request body exactly as you specified
       final Map<String, dynamic> requestBody = {
@@ -71,7 +75,42 @@ class ApiService {
       
       if (response.statusCode == 200 || response.statusCode == 201) {
         final Map<String, dynamic> responseData = json.decode(response.body);
-        return DeviceRegistrationResponse.fromJson(responseData);
+        
+        // Check if we have token and user data (indicates successful registration)
+        if (responseData['token'] != null && responseData['user'] != null) {
+          // This is a successful registration response with immediate approval
+          return DeviceRegistrationResponse(
+            success: true,
+            message: 'Registration successful! Device has been registered and approved.',
+            data: DeviceRegistrationData(
+              id: responseData['user']['id'],
+              email: responseData['user']['email'],
+              androidId: androidId,
+              status: 'approved', // Since we got token, device is approved
+            ),
+          );
+        } else if (responseData['device'] != null) {
+          // Handle the old format (if backend changes to return device data)
+          return DeviceRegistrationResponse(
+            success: true,
+            message: responseData['message'] ?? 'Registration successful',
+            data: DeviceRegistrationData.fromJson(responseData['device']),
+          );
+        } else if (responseData['message'] != null) {
+          // Handle response with just a message (device pending approval)
+          return DeviceRegistrationResponse(
+            success: true,
+            message: responseData['message'],
+            data: null,
+          );
+        } else {
+          // Handle other success cases
+          return DeviceRegistrationResponse(
+            success: true,
+            message: 'Registration successful',
+            data: null,
+          );
+        }
       } else {
         // Handle error responses
         String errorMessage = 'Registration failed';

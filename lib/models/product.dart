@@ -1,12 +1,34 @@
+import 'package:hive/hive.dart';
+
+part 'product.g.dart';
+
+@HiveType(typeId: 0)
 class Product {
+  @HiveField(0)
   final String id;
+  
+  @HiveField(1)
   final String proCode;
+  
+  @HiveField(2)
   final String productName;
+  
+  @HiveField(3)
   final double price;
+  
+  @HiveField(4)
   final String? description;
+  
+  @HiveField(5)
   final bool isActive;
+  
+  @HiveField(6)
   final DateTime createdAt;
+  
+  @HiveField(7)
   final DateTime updatedAt;
+  
+  @HiveField(8)
   int quantity; // For cart functionality
 
   Product({
@@ -36,7 +58,7 @@ class Product {
 
   factory Product.fromJson(Map<String, dynamic> json) {
     return Product(
-      id: json['id'] ?? '',
+      id: json['id'].toString(), // Convert int to String
       proCode: json['proCode'] ?? '',
       productName: json['productName'] ?? '',
       price: double.tryParse(json['price'].toString()) ?? 0.0,

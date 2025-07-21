@@ -1,12 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'screens/access_request_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
-
-void main() {
+import 'services/product_cache_service.dart';
+import 'services/bluetooth_printer_service.dart';
+ 
+void main() async {
+  // Ensure Flutter is initialized
+  WidgetsFlutterBinding.ensureInitialized();
+   
+  // Load environment variables
+  await dotenv.load(fileName: ".env");
+  
+  // Initialize the printer service globally
+  await initializePrinterService();
+  
   runApp(MyApp());
+}
+
+// Global instance of the printer service
+final BluetoothPrinterService printerService = BluetoothPrinterService();
+
+Future<void> initializePrinterService() async {
+  try {
+    await printerService.initialize();
+    await printerService.autoConnect();
+    print('Printer service initialized and auto-connected');
+  } catch (e) {
+    print('Error initializing printer service: $e');
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -47,6 +72,17 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   late Animation<double> _animation;
   String _statusText = 'Initializing...';
 
+  // Theme colors - Clean and minimal
+  static const Color primaryColor = Color(0xFF2D3748);
+  static const Color accentColor = Color(0xFF4A5568);
+  static const Color backgroundColor = Color(0xFFF7FAFC);
+  static const Color cardColor = Colors.white;
+  static const Color textPrimary = Color(0xFF2D3748);
+  static const Color textSecondary = Color(0xFF718096);
+  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color successColor = Color(0xFF48BB78);
+  static const Color errorColor = Color(0xFFE53E3E);
+
   @override
   void initState() {
     super.initState();
@@ -76,13 +112,21 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     }
   }
 
+  // Inside _SplashScreenState class, in the _initializeApp method
   Future<void> _initializeApp() async {
     try {
       print('=== App Initialization Started ===');
       _updateStatus('Starting up...');
-      
+      print('needsRefresh: ${ProductCacheService.instance.needsRefresh}');
+      print('hasProducts: ${ProductCacheService.instance.hasProducts}');
+
       // Show loading for at least 1 second for better UX
       await Future.delayed(Duration(seconds: 1));
+      
+      // Initialize product cache service
+      _updateStatus('Initializing cache...');
+      await ProductCacheService.instance.init();
+      print('Product cache initialized');
       
       _updateStatus('Checking authentication...');
       
@@ -98,7 +142,29 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
         var validationResult = await AuthService.validateSessionAndDevice();
         
         if (validationResult['valid']) {
-          print('Both authentication and device approval are valid, navigating to home screen');
+          print('Both authentication and device approval are valid, syncing products...');
+          _updateStatus('Syncing product data...');
+          
+          // Sync products if needed
+          if (true) {
+            bool synced = await ProductCacheService.instance.syncProducts(context: context);
+            if (synced) {
+              print('Products synced successfully: ${ProductCacheService.instance.productCount} products');
+              
+              // Print sample of cached products
+              final allProducts = ProductCacheService.instance.getAllCachedProducts();
+              final sampleSize = allProducts.length > 5 ? 5 : allProducts.length;
+              print('Sample of cached products:');
+              for (int i = 0; i < sampleSize; i++) {
+                print('Product ${i+1}: ${allProducts[i].productName} (${allProducts[i].proCode}) - \$${allProducts[i].price}');
+              }
+            } else {
+              print('Failed to sync products, using existing cache');
+            }
+          } else {
+            print('Using cached products: ${ProductCacheService.instance.productCount} products');
+          }
+          
           _updateStatus('Welcome back!');
           await Future.delayed(Duration(milliseconds: 500));
           if (mounted) {
@@ -166,7 +232,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: backgroundColor,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -177,7 +243,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                 width: 120,
                 height: 120,
                 decoration: BoxDecoration(
-                  color: Color(0xFFFF6B35),
+                  color: primaryColor,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -189,7 +255,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
             ),
             SizedBox(height: 32),
             CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6B35)),
+              valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
               strokeWidth: 3,
             ),
             SizedBox(height: 24),
@@ -197,7 +263,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
               _statusText,
               style: TextStyle(
                 fontSize: 16,
-                color: Colors.grey[600],
+                color: textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),

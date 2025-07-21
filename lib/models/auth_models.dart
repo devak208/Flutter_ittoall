@@ -19,7 +19,7 @@ class User {
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      id: json['id'] ?? '',
+      id: json['id'].toString(), // Convert int to String
       email: json['email'] ?? '',
       name: json['name'] ?? '',
       emailVerified: json['emailVerified'] ?? false,

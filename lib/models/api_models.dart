@@ -33,12 +33,15 @@ class DeviceRegistrationResponse {
   });
 
   factory DeviceRegistrationResponse.fromJson(Map<String, dynamic> json) {
+    // If the response contains a 'token', we consider it a success.
+    final bool isSuccess = json.containsKey('token') && json['token'] != null;
+    
     return DeviceRegistrationResponse(
-      success: json['success'] ?? false,
-      message: json['message'] ?? '',
-      data: json['data'] != null 
-          ? DeviceRegistrationData.fromJson(json['data']) 
-          : null,
+      success: isSuccess,
+      message: json['message'] ?? (isSuccess ? 'Registration successful' : 'Registration failed'),
+      data: json['user'] != null 
+          ? DeviceRegistrationData.fromJson(json['user']) 
+          : (json['data'] != null ? DeviceRegistrationData.fromJson(json['data']) : null),
     );
   }
 }

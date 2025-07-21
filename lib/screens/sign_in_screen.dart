@@ -21,6 +21,17 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _isLoading = false;
   String _errorMessage = '';
 
+  // Theme colors - Clean and minimal
+  static const Color primaryColor = Color(0xFF2D3748);
+  static const Color accentColor = Color(0xFF4A5568);
+  static const Color backgroundColor = Color(0xFFF7FAFC);
+  static const Color cardColor = Colors.white;
+  static const Color textPrimary = Color(0xFF2D3748);
+  static const Color textSecondary = Color(0xFF718096);
+  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color successColor = Color(0xFF48BB78);
+  static const Color errorColor = Color(0xFFE53E3E);
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -106,7 +117,7 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: backgroundColor,
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -121,7 +132,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: Color(0xFFFF6B35),
+                  color: primaryColor,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -139,7 +150,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+                  color: textPrimary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -150,7 +161,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 'Sign in to continue',
                 style: TextStyle(
                   fontSize: 16,
-                  color: Colors.grey[600],
+                  color: textSecondary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -166,7 +177,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
-                      color: Colors.black87,
+                      color: textPrimary,
                     ),
                   ),
                   SizedBox(height: 8),
@@ -194,7 +205,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
-                      color: Colors.black87,
+                      color: textPrimary,
                     ),
                   ),
                   SizedBox(height: 8),
@@ -226,7 +237,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   child: Text(
                     'Forgot Password?',
                     style: TextStyle(
-                      color: Color(0xFFFF6B35),
+                      color: primaryColor,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -241,14 +252,14 @@ class _SignInScreenState extends State<SignInScreen> {
                   padding: EdgeInsets.all(12),
                   margin: EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: Colors.red[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red[300]!),
+                    color: errorColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: errorColor.withOpacity(0.3)),
                   ),
                   child: Text(
                     _errorMessage,
                     style: TextStyle(
-                      color: Colors.red[700],
+                      color: errorColor,
                       fontSize: 14,
                     ),
                     textAlign: TextAlign.center,
@@ -262,13 +273,14 @@ class _SignInScreenState extends State<SignInScreen> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _handleSignIn,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Color(0xFFFF6B35),
+                    backgroundColor: primaryColor,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     elevation: 0,
                     shadowColor: Colors.transparent,
+                    disabledBackgroundColor: primaryColor.withOpacity(0.6),
                   ),
                   child: _isLoading
                       ? SizedBox(
@@ -298,7 +310,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   Text(
                     "Don't have an account? ",
                     style: TextStyle(
-                      color: Colors.grey[600],
+                      color: textSecondary,
                       fontSize: 14,
                     ),
                   ),
@@ -312,7 +324,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: Text(
                       'Sign Up',
                       style: TextStyle(
-                        color: Color(0xFFFF6B35),
+                        color: primaryColor,
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
                       ),

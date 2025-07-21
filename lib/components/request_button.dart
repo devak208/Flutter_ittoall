@@ -14,24 +14,28 @@ class RequestButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Theme colors from home screen
+    const Color primaryColor = Color(0xFF2D3748);
+    
     return SizedBox(
       width: double.infinity,
       height: 52,
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: Color(0xFFFF6B35), // Orange color like in the UI
+          backgroundColor: primaryColor,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
           ),
           elevation: 0,
           shadowColor: Colors.transparent,
+          disabledBackgroundColor: primaryColor.withOpacity(0.6),
         ),
         child: isLoading
             ? SizedBox(
-                width: 20,
-                height: 20,
+                width: 24,
+                height: 24,
                 child: CircularProgressIndicator(
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                   strokeWidth: 2,

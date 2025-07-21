@@ -7,7 +7,7 @@ import '../utils/device_utils.dart';
 import 'api_service.dart';
 
 class AuthService {
-  static const String baseUrl = 'http://192.168.138.11:5000/api'; // Updated to use localhost
+  static const String baseUrl = 'http://api.devdock.site/api'; // Updated to use localhost
   static const String _sessionKey = 'session_data';
   static const String _userKey = 'user_data';
 
@@ -100,15 +100,16 @@ class AuthService {
       print('Sign up response status: ${response.statusCode}');
       print('Sign up response body: ${response.body}');
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final responseData = json.decode(response.body);
+        print('Parsed sign up response data: $responseData');
         
         // Check if we have token and user data
         if (responseData['token'] != null && responseData['user'] != null) {
           // Create session object from token
           final session = Session(
             id: 'session_${DateTime.now().millisecondsSinceEpoch}',
-            userId: responseData['user']['id'],
+            userId: responseData['user']['id'].toString(), // Convert int to String
             token: responseData['token'],
             expiresAt: DateTime.now().add(Duration(days: 30)), // Default 30 days
           );
@@ -118,8 +119,15 @@ class AuthService {
           _currentSession = session;
           _currentUser = user;
           
+          print('Setting current session and user from sign up');
+          print('Session token: ${_currentSession!.token}');
+          print('User email: ${_currentUser!.email}');
+          print('Session ID: ${_currentSession!.id}');
+          print('Token length: ${_currentSession!.token.length}');
+          
           await _saveSessionToStorage();
           await _saveUserToStorage();
+          print('Sign up session and user saved to storage');
           
           return AuthResponse(
             success: true,
@@ -127,17 +135,32 @@ class AuthService {
             session: session,
           );
         } else {
+          print('Sign up failed - missing token or user data');
+          print('Response data: $responseData');
           return AuthResponse(
             success: false,
             error: 'Invalid response format from server',
           );
         }
       } else {
-        final responseData = json.decode(response.body);
-        return AuthResponse(
-          success: false,
-          error: responseData['message'] ?? 'Registration failed',
-        );
+        // Handle error responses
+        try {
+          final responseData = json.decode(response.body);
+          print('Sign up failed with status: ${response.statusCode}');
+          print('Error response: $responseData');
+          
+          return AuthResponse(
+            success: false,
+            error: responseData['message'] ?? 'Registration failed',
+            code: responseData['code'], // Add error code if available
+          );
+        } catch (e) {
+          print('Failed to parse error response: $e');
+          return AuthResponse(
+            success: false,
+            error: 'Registration failed with status: ${response.statusCode}',
+          );
+        }
       }
     } catch (e) {
       print('Sign up error: $e');
@@ -172,9 +195,10 @@ class AuthService {
         // Check if we have token and user data
         if (responseData['token'] != null && responseData['user'] != null) {
           // Create session object from token
+          // In the signUp method, update the Session creation (around line 115):
           final session = Session(
             id: 'session_${DateTime.now().millisecondsSinceEpoch}',
-            userId: responseData['user']['id'],
+            userId: responseData['user']['id'].toString(), // Convert int to String
             token: responseData['token'],
             expiresAt: DateTime.now().add(Duration(days: 30)), // Default 30 days
           );
@@ -393,13 +417,18 @@ class AuthService {
       }
       
       print('Validating token with server...');
+      print('Token being sent: ${token!}');
+      
       final response = await http.get(
         Uri.parse('$baseUrl/v1/auth/me'),
         headers: {
-          'Authorization': token!, // Direct token without Bearer prefix
+          'Authorization': token!, // Direct token without Bearer prefix (as per server expectation)
           'Content-Type': 'application/json',
         },
       );
+
+      print('Token validation response: ${response.statusCode}');
+      print('Token validation response body: ${response.body}');
 
       print('Token validation response: ${response.statusCode}');
       

@@ -12,26 +12,48 @@ class StatusMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Theme colors from home screen
+    const Color successColor = Color(0xFF48BB78);
+    const Color errorColor = Color(0xFFE53E3E);
+    
     if (message.isEmpty) {
       return SizedBox.shrink();
     }
 
     return Container(
-      padding: EdgeInsets.all(12),
+      padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isSuccess ? Colors.green[50] : Colors.blue[50],
-        borderRadius: BorderRadius.circular(8),
+        color: isSuccess ? successColor.withOpacity(0.1) : errorColor.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: isSuccess ? const Color.fromARGB(255, 114, 121, 114) : Colors.blue,
+          color: isSuccess ? successColor.withOpacity(0.5) : errorColor.withOpacity(0.5),
         ),
       ),
-      child: Text(
-        message,
-        style: TextStyle(
-          color: isSuccess ? const Color.fromARGB(255, 77, 78, 77) : Colors.blue[800],
-          fontWeight: FontWeight.w500,
-        ),
-        textAlign: TextAlign.center,
+      child: Row(
+        children: [
+          Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: isSuccess ? successColor.withOpacity(0.2) : errorColor.withOpacity(0.2),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isSuccess ? Icons.check : Icons.error_outline,
+              color: isSuccess ? successColor : errorColor,
+              size: 20,
+            ),
+          ),
+          SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: isSuccess ? successColor.withOpacity(0.8) : errorColor.withOpacity(0.8),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
