@@ -3,20 +3,15 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-// import 'package:image/image.dart' as img;
-// import 'package:permission_handler/permission_handler.dart';
-// import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
-// import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
-
+import 'package:uuid/uuid.dart';
 import '../services/cart_service.dart';
 import '../services/order_service.dart';
 import '../models/order_models.dart';
 import '../components/phone_input_field.dart';
-import '../services/pdf_service.dart';
-import '../services/pdf_template_service.dart';
-import '../components/share_dialog.dart';
 import '../services/bluetooth_printer_service.dart';
+import '../components/success_animation.dart';
 import '../main.dart'; // Import to access the global printer service
+import '../utils/device_utils.dart'; // Import for device ID utilities
 // import 'package:app_settings/app_settings.dart';
 
 // Data structure for Bluetooth device
@@ -124,10 +119,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final TextEditingController _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
-  // Add these variables to store PDF data
-  Uint8List? _lastGeneratedPdfBytes;
-  String? _lastGeneratedFileName;
-  bool _invoiceGenerated = false;
+  // Track order completion
+  bool _orderCompleted = false;
 
   // Color constants
   static const Color primaryColor = Color(0xFF2D3748);
@@ -523,20 +516,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  void _showShareDialog() {
-    if (_lastGeneratedPdfBytes != null && _lastGeneratedFileName != null) {
-      showDialog(
-        context: context,
-        builder: (context) => ShareDialog(
-          pdfBytes: _lastGeneratedPdfBytes!,
-          fileName: _lastGeneratedFileName!,
-        ),
-      );
-    }
-  }
-
-
-
   /*
   Future<void> _openBluetoothSettings() async {
     try {
@@ -574,110 +553,168 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   // Using global printer service instance from main.dart
 
-  // Rename to better reflect its purpose
+  // Show a full-page loading screen during printing
+  void _showPrintingDialog(BuildContext context) {
+    // Use Navigator to push a full-screen route instead of a dialog
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        opaque: false,
+        barrierDismissible: false,
+        pageBuilder: (BuildContext context, _, __) {
+          return _PrintingLoadingScreen();
+        },
+      ),
+    );
+  }
+
   void _saveOrder() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
-    // Use the global instance
-    bool canPrint = printerService.isConnected;
-
     try {
       final now = DateTime.now();
-      final invoiceId = now.millisecondsSinceEpoch.toString().substring(5, 13);
-      
-      // First check if can print and print the bill
-      if (canPrint) {
-        await printerService.printBill(
+
+      final deviceId = await DeviceUtils.getDeviceId();
+      final uuid = const Uuid().v1(); // Time-based UUID
+      // Shorten parts to make 12-digit ID
+      final shortDeviceId = deviceId
+          .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+          .substring(0, 3); // 3 chars
+      final timestamp = now.millisecondsSinceEpoch.toString().substring(
+        8,
+      ); // last 5 digits
+      final uuidPart = uuid.replaceAll('-', '').substring(0, 4); // 4 chars
+
+      final invoiceId =
+          "$shortDeviceId$timestamp$uuidPart"; // Total: 3+5+4 = 12 digits
+
+      print(invoiceId);
+
+      bool printingSuccess = false;
+
+      // First check if Bluetooth is enabled
+      bool bluetoothEnabled = await printerService.isBluetoothEnabled();
+      if (!bluetoothEnabled) {
+        setState(() => _isLoading = false);
+        _showSnackBar(
+          'Bluetooth is not enabled. Please enable Bluetooth to print and save order.',
+          backgroundColor: errorColor,
+        );
+        return; // Exit early - don't save order if Bluetooth is not enabled
+      }
+
+      // Then check if printer is connected
+      if (!printerService.isConnected) {
+        // Try to auto-connect
+        bool reconnected = await printerService.autoConnect();
+        if (!reconnected) {
+          setState(() => _isLoading = false);
+          _showSnackBar(
+            'Printer not connected. Please connect to a printer to save order.',
+            backgroundColor: errorColor,
+          );
+          return; // Exit early - don't save order if printer is not connected
+        }
+      }
+
+      // At this point, Bluetooth is enabled and printer is connected
+      // Show printing dialog
+      _showPrintingDialog(context);
+
+      try {
+        // Attempt to print
+        printingSuccess = await printerService.printBill(
           invoiceId: invoiceId,
           date: now,
           customerPhone: _phoneController.text.trim(),
           items: cartService.cartItems,
           totalAmount: cartService.totalPrice,
         );
-        _showSnackBar('Bill printed successfully!', backgroundColor: successColor);
-      } else {
-        // If not connected, try to auto-connect once more
-        bool reconnected = await printerService.autoConnect();
-        if (reconnected) {
-          await printerService.printBill(
-            invoiceId: invoiceId,
-            date: now,
-            customerPhone: _phoneController.text.trim(),
-            items: cartService.cartItems,
-            totalAmount: cartService.totalPrice,
-          );
-          _showSnackBar('Bill printed successfully!', backgroundColor: successColor);
-        } else {
-          _showSnackBar('Printer not connected. Configure in settings.', backgroundColor: accentColor);
+
+        // If printing failed, throw an exception
+        if (!printingSuccess) {
+          throw Exception('Printing failed');
+        }
+
+        // Only proceed to save order if printing was successful
+        final billData = {
+          'invoice': {
+            'id': invoiceId,
+            'date': now.toIso8601String(),
+            'status': 'Completed',
+          },
+          'company': {
+            'name': 'Your Company Name',
+            'address': '123 Main Street',
+            'phone': '+91 9876543210',
+          },
+          'customer': {'phone': _phoneController.text.trim()},
+          'items':
+              cartService.cartItems
+                  .map(
+                    (item) => {
+                      'name': item.productName,
+                      'code': item.proCode,
+                      'price': item.price,
+                      'quantity': item.quantity,
+                    },
+                  )
+                  .toList(),
+          'summary': {
+            'totalItems': cartService.totalItems,
+            'totalAmount': cartService.totalPrice,
+          },
+        };
+
+        final jsonString = jsonEncode(billData);
+        debugPrint('===== BILL DATA JSON =====');
+        debugPrint(jsonString);
+        debugPrint('=========================');
+
+        // Call the API to save order using OrderService
+        final orderResponse = await OrderService.createOrder(
+          phoneNumber: _phoneController.text.trim(),
+          items: cartService.cartItems,
+          orderNumber:
+              invoiceId, // Add this line to pass the invoiceId as orderNumber
+        );
+
+        if (!orderResponse.success) {
+          throw Exception('Failed to save order: ${orderResponse.message}');
+        }
+
+        setState(() {
+          _orderCompleted = true;
+          _isLoading = false;
+        });
+
+        // Show success animation
+        showSuccessAnimation(
+          context,
+          title: 'Bill Printed & Saved!',
+          subtitle: 'Your order has been printed and saved successfully',
+          onComplete: () {
+            // Clear cart and navigate back after animation
+            cartService.clearCart();
+            if (mounted) {
+              Navigator.pop(context);
+            }
+          },
+        );
+      } catch (e) {
+        // Printing or saving failed
+        debugPrint('Error during printing or saving: $e');
+        setState(() => _isLoading = false);
+        _showSnackBar('Error: ${e.toString()}', backgroundColor: errorColor);
+      } finally {
+        // Close printing dialog when done
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
         }
       }
-
-      // After printing, save the order (e.g., API call)
-      // Create bill data JSON
-      final billData = {
-        'invoice': {
-          'id': invoiceId,
-          'date': now.toIso8601String(),
-          'status': 'Completed',
-        },
-        'company': {
-          'name': 'Your Company Name',
-          'address': '123 Main Street',
-          'phone': '+91 9876543210',
-        },
-        'customer': {
-          'phone': _phoneController.text.trim(),
-        },
-        'items': cartService.cartItems.map((item) => {
-          'name': item.productName,
-          'code': item.proCode,
-          'price': item.price,
-          'quantity': item.quantity,
-        }).toList(),
-        'summary': {
-          'totalItems': cartService.totalItems,
-          'totalAmount': cartService.totalPrice,
-        },
-      };
-
-      final jsonString = jsonEncode(billData);
-      debugPrint('===== BILL DATA JSON =====');
-      debugPrint(jsonString);
-      debugPrint('=========================');
-
-      // Call the API to save order using OrderService
-      final orderResponse = await OrderService.createOrder(
-        phoneNumber: _phoneController.text.trim(),
-        items: cartService.cartItems,
-      );
-      
-      if (!orderResponse.success) {
-        throw Exception('Failed to save order: ${orderResponse.message}');
-      }
-
-      // Generate PDF using the new modern template
-      final pdfBytes = await PdfTemplateService.generateModernInvoice(
-        invoiceId: invoiceId,
-        date: now,
-        phoneNumber: _phoneController.text.trim(),
-        items: cartService.cartItems,
-        totalAmount: cartService.totalPrice,
-        status: 'Completed'
-      );
-
-      setState(() {
-        _lastGeneratedPdfBytes = pdfBytes;
-        _lastGeneratedFileName = 'invoice_$invoiceId.pdf';
-        _invoiceGenerated = true;
-        _isLoading = false;
-      });
-
-      _showSnackBar('Order saved successfully!', backgroundColor: successColor);
-
-      cartService.clearCart();
     } catch (e) {
+      // General error handling
       setState(() => _isLoading = false);
       _showSnackBar('Error: ${e.toString()}', backgroundColor: errorColor);
     }
@@ -705,124 +742,73 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
         ),
       ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
-              ),
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
+      body:
+          _isLoading
+              ? const Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
+                ),
+              )
+              : Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Bill preview card
                           _buildBillPreviewCard(),
-                          
-                          const SizedBox(height: 24),
-                          
-                          // Only show phone input if invoice is not generated
-                          if (!_invoiceGenerated) ...[  
-                            Form(
-                              key: _formKey,
-                              child: PhoneInputField(
-                                controller: _phoneController,
-                                onChanged: (value) {
-                                  // Optional: Add any state changes here if needed
-                                },
-                              ),
-                            ),
-                            
-                            const SizedBox(height: 24),
-                          ],
-                          
-                          // If invoice is generated, show a message
-                          if (_invoiceGenerated) ...[  
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: successColor.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: successColor),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.check_circle, color: successColor),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'Order Saved Successfully!',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: textPrimary,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Your invoice is ready. You can now share or download it.',
-                                          style: TextStyle(color: textSecondary),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                          ],
 
-                          // Update button text and onPressed function
+                          const SizedBox(height: 24),
+
+                          // Phone input form
+                          Form(
+                            key: _formKey,
+                            child: PhoneInputField(
+                              controller: _phoneController,
+                              onChanged: (value) {
+                                setState(() {
+                                  // Update UI to show customer phone in preview
+                                });
+                              },
+                            ),
+                          ),
+
+                          const SizedBox(height: 24),
+
+                          // Save order button
                           SizedBox(
                             width: double.infinity,
-                            child: _invoiceGenerated 
-                              ? ElevatedButton(
-                                  onPressed: _showShareDialog,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: primaryColor,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(Icons.share),
-                                      SizedBox(width: 8),
-                                      Text('Share/Download PDF'),
-                                    ],
-                                  ),
-                                )
-                              : ElevatedButton.icon(
-                                  onPressed: _saveOrder,
-                                  icon: const Icon(Icons.receipt),
-                                  label: const Text('Save Order'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: primaryColor,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
+                            child: ElevatedButton.icon(
+                              onPressed: _orderCompleted ? null : _saveOrder,
+                              icon: const Icon(Icons.receipt),
+                              label: Text(
+                                _orderCompleted
+                                    ? 'Order Completed'
+                                    : 'Save Order',
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                    _orderCompleted
+                                        ? successColor
+                                        : primaryColor,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 16,
                                 ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
     );
   }
 
@@ -831,8 +817,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final now = DateTime.now();
     final dateFormat = DateFormat('dd/MM/yyyy');
     final timeFormat = DateFormat('HH:mm');
-    final invoiceId = DateTime.now().millisecondsSinceEpoch.toString().substring(5, 13);
-    
+    final invoiceId = DateTime.now().millisecondsSinceEpoch
+        .toString()
+        .substring(5, 13);
+
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -864,24 +852,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
             ),
             const SizedBox(height: 6),
-          Text(
-            'Date: ${dateFormat.format(now)} | Time: ${timeFormat.format(now)}',
-            style: const TextStyle(
-              fontSize: 14,
-              color: textSecondary,
+            Text(
+              'Date: ${dateFormat.format(now)} | Time: ${timeFormat.format(now)}',
+              style: const TextStyle(fontSize: 14, color: textSecondary),
             ),
-          ),
-          const SizedBox(height: 6),
-          // Add customer section placeholder (will be filled when phone is entered)
-          Text(
-            'Customer: ${_phoneController.text.isEmpty ? "Not specified" : _phoneController.text}',
-            style: const TextStyle(
-              fontSize: 14,
-              color: textSecondary,
+            const SizedBox(height: 6),
+            // Add customer section placeholder (will be filled when phone is entered)
+            Text(
+              'Customer: ${_phoneController.text.isEmpty ? "Not specified" : _phoneController.text}',
+              style: const TextStyle(fontSize: 14, color: textSecondary),
             ),
-          ),
-          const SizedBox(height: 12),
-            
+            const SizedBox(height: 12),
+
             // Company info
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -921,17 +903,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                       Text(
                         '123 Main Street',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: textSecondary,
-                        ),
+                        style: TextStyle(fontSize: 12, color: textSecondary),
                       ),
                       Text(
                         'Phone: +91 9876543210',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: textSecondary,
-                        ),
+                        style: TextStyle(fontSize: 12, color: textSecondary),
                       ),
                     ],
                   ),
@@ -939,20 +915,47 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
             ),
             const Divider(height: 24, thickness: 1, color: borderColor),
-            
+
             // Items header
             const Padding(
               padding: EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
-                  Expanded(flex: 3, child: Text('Item', style: TextStyle(fontWeight: FontWeight.bold))),
-                  Expanded(flex: 1, child: Text('Qty', style: TextStyle(fontWeight: FontWeight.bold), textAlign: TextAlign.center)),
-                  Expanded(flex: 2, child: Text('Price', style: TextStyle(fontWeight: FontWeight.bold), textAlign: TextAlign.right)),
-                  Expanded(flex: 2, child: Text('Total', style: TextStyle(fontWeight: FontWeight.bold), textAlign: TextAlign.right)),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      'Item',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 1,
+                    child: Text(
+                      'Qty',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      'Price',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      'Total',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
                 ],
               ),
             ),
-            
+
             // Items list
             ListView.builder(
               shrinkWrap: true,
@@ -965,7 +968,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: borderColor.withOpacity(0.5), width: 1)),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: borderColor.withOpacity(0.5),
+                        width: 1,
+                      ),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -995,7 +1003,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         flex: 1,
                         child: Text(
                           '${item.quantity}',
-                          style: const TextStyle(fontSize: 14, color: textPrimary),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: textPrimary,
+                          ),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -1003,7 +1014,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         flex: 2,
                         child: Text(
                           currencyFormat.format(item.price),
-                          style: const TextStyle(fontSize: 14, color: textPrimary),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: textPrimary,
+                          ),
                           textAlign: TextAlign.right,
                         ),
                       ),
@@ -1011,7 +1025,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         flex: 2,
                         child: Text(
                           currencyFormat.format(total),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: textPrimary),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: textPrimary,
+                          ),
                           textAlign: TextAlign.right,
                         ),
                       ),
@@ -1020,9 +1038,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 );
               },
             ),
-            
+
             const SizedBox(height: 16),
-            
+
             // Total section
             Container(
               padding: const EdgeInsets.all(12),
@@ -1037,10 +1055,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     children: [
                       const Text(
                         'Subtotal',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: textPrimary,
-                        ),
+                        style: TextStyle(fontSize: 14, color: textPrimary),
                       ),
                       Text(
                         currencyFormat.format(cartService.totalPrice),
@@ -1094,11 +1109,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
     );
   }
-  
+
   Widget _buildStatusBadge(String status) {
     Color badgeColor;
     Color textColor;
-    
+
     switch (status.toLowerCase()) {
       case 'completed':
         badgeColor = successColor;
@@ -1116,26 +1131,94 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         badgeColor = accentColor;
         textColor = accentColor;
     }
-    
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),  // Reduced padding
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: 4,
+      ), // Reduced padding
       decoration: BoxDecoration(
         color: badgeColor.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(16),  // Slightly smaller radius
+        borderRadius: BorderRadius.circular(16), // Slightly smaller radius
         border: Border.all(color: badgeColor.withOpacity(0.2), width: 1),
       ),
       child: Text(
         status,
         style: TextStyle(
-          fontSize: 11,  // Slightly smaller font
+          fontSize: 11, // Slightly smaller font
           fontWeight: FontWeight.w500,
           color: textColor,
         ),
       ),
     );
   }
+}
 
-  /*
+// Full-page loading screen for printing
+class _PrintingLoadingScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    // Use the same colors as defined in home_screen.dart
+    const Color primaryColor = Color(0xFF2D3748);
+    const Color accentColor = Color(0xFF4A5568);
+    const Color backgroundColor = Color(0xFFF7FAFC);
+    const Color cardColor = Colors.white;
+    const Color textPrimary = Color(0xFF2D3748);
+    const Color textSecondary = Color(0xFF718096);
+    const Color successColor = Color(0xFF48BB78);
+
+    return Scaffold(
+      // Full screen background
+      backgroundColor: backgroundColor,
+      // Prevent back button navigation
+      body: WillPopScope(
+        onWillPop: () async => false,
+        child: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Larger circular progress indicator
+                SizedBox(
+                  width: 80,
+                  height: 80,
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(successColor),
+                    strokeWidth: 4,
+                  ),
+                ),
+                const SizedBox(height: 40),
+                // Larger title
+                Text(
+                  'Printing Bill',
+                  style: TextStyle(
+                    color: primaryColor,
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // Subtitle
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                  child: Text(
+                    'Please wait while your bill is printing...',
+                    style: TextStyle(color: textSecondary, fontSize: 18),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // Warning text removed
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/*
   Widget _buildStatusMessage() {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -1365,4 +1448,3 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   }
   */
-}

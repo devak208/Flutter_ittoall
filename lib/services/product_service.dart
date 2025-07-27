@@ -4,7 +4,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/product.dart';
 
 class ProductService {
-  static final String baseUrl = dotenv.env['PRODUCT_API_BASE_URL'] ?? 'http://api.devdock.site/api/v1/products';
+  static final String baseUrl = dotenv.env['PRODUCT_API_BASE_URL'] ?? 'http://192.168.35.156:5000/api/v1/products';
 
   // Get products with cursor-based pagination for infinite scroll
   static Future<Map<String, dynamic>> getProducts({

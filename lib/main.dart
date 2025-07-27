@@ -7,11 +7,19 @@ import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
 import 'services/product_cache_service.dart';
 import 'services/bluetooth_printer_service.dart';
- 
+import 'services/connectivity_service.dart';
+import 'services/api_service.dart';
+import 'offline_services/offline_service_initializer.dart';
+
 void main() async {
   // Ensure Flutter is initialized
   WidgetsFlutterBinding.ensureInitialized();
-   
+  
+  // Initialize offline services
+  await OfflineServiceInitializer().initialize();
+  await ConnectivityService().initialize();
+  await ApiService.initialize();
+  
   // Load environment variables
   await dotenv.load(fileName: ".env");
   
@@ -35,12 +43,25 @@ Future<void> initializePrinterService() async {
 }
 
 class MyApp extends StatelessWidget {
+    static const Color primaryColor = Color(0xFF2D3748);
+  static const Color accentColor = Color(0xFF4A5568);
+  static const Color backgroundColor = Color(0xFFF7FAFC);
+  static const Color cardColor = Colors.white;
+  static const Color textPrimary = Color(0xFF2D3748);
+  static const Color textSecondary = Color(0xFF718096);
+  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color successColor = Color(0xFF48BB78);
+  static const Color errorColor = Color(0xFFE53E3E);
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: "Access Request App",
       theme: ThemeData(
-        primarySwatch: Colors.blue,
+        textSelectionTheme: TextSelectionThemeData(
+      cursorColor: primaryColor,              // Caret (blinking line)
+      selectionColor: textSecondary,      // Highlighted background
+      selectionHandleColor: primaryColor,     // The water drop handle
+    ),
         visualDensity: VisualDensity.adaptivePlatformDensity,
         appBarTheme: AppBarTheme(
           backgroundColor: Colors.white,
@@ -119,7 +140,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
       _updateStatus('Starting up...');
       print('needsRefresh: ${ProductCacheService.instance.needsRefresh}');
       print('hasProducts: ${ProductCacheService.instance.hasProducts}');
-
+  
       // Show loading for at least 1 second for better UX
       await Future.delayed(Duration(seconds: 1));
       
@@ -141,9 +162,15 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
         // For authenticated users, use combined validation
         var validationResult = await AuthService.validateSessionAndDevice();
         
+        // Check offline device status
+        var offlineResult = await OfflineServiceInitializer().checkDeviceOnStartup(context);
+        
         if (validationResult['valid']) {
           print('Both authentication and device approval are valid, syncing products...');
           _updateStatus('Syncing product data...');
+          
+          // Sync device data when online
+          await OfflineServiceInitializer().syncDataWhenOnline();
           
           // Sync products if needed
           if (true) {

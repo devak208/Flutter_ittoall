@@ -199,6 +199,7 @@ class BluetoothPrinterService {
       if (device != null) {
         return await connectToDevice(device);
       }
+      return false; // Add this line to handle when device is null
     } catch (e) {
       print('Error auto-connecting: $e');
     }
@@ -241,7 +242,23 @@ class BluetoothPrinterService {
         int end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
         List<int> chunk = bytes.sublist(i, end);
         
-        await _writeCharacteristic!.write(chunk, withoutResponse: true);
+        // Add retry mechanism for write operation
+        int retryCount = 0;
+        bool writeSuccess = false;
+        while (retryCount < 3 && !writeSuccess) {
+          try {
+            await _writeCharacteristic!.write(chunk, withoutResponse: true);
+            writeSuccess = true;
+          } catch (e) {
+            retryCount++;
+            print('Write retry $retryCount: $e');
+            await Future.delayed(const Duration(milliseconds: 100));
+          }
+        }
+        
+        if (!writeSuccess) {
+          throw Exception('Failed to write data to printer after multiple attempts');
+        }
         
         // Small delay between chunks to prevent overwhelming the device
         await Future.delayed(const Duration(milliseconds: 50));

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../components/email_input_field.dart';
 import '../components/password_input_field.dart';
 import '../services/auth_service.dart';
@@ -10,8 +9,10 @@ import 'forgot_password_screen.dart';
 import 'access_request_screen.dart';
 
 class SignInScreen extends StatefulWidget {
+  const SignInScreen({Key? key}) : super(key: key);
+  
   @override
-  _SignInScreenState createState() => _SignInScreenState();
+  State<SignInScreen> createState() => _SignInScreenState();
 }
 
 class _SignInScreenState extends State<SignInScreen> {
@@ -19,16 +20,24 @@ class _SignInScreenState extends State<SignInScreen> {
   final TextEditingController _passwordController = TextEditingController();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
-  String _errorMessage = '';
+  
+  // Field-specific error messages
+  String _emailError = '';
+  String _passwordError = '';
+  String _generalError = '';
 
   // Theme colors - Clean and minimal
   static const Color primaryColor = Color(0xFF2D3748);
+  // ignore: unused_field
   static const Color accentColor = Color(0xFF4A5568);
   static const Color backgroundColor = Color(0xFFF7FAFC);
+  // ignore: unused_field
   static const Color cardColor = Colors.white;
   static const Color textPrimary = Color(0xFF2D3748);
   static const Color textSecondary = Color(0xFF718096);
+  // ignore: unused_field
   static const Color borderColor = Color(0xFFE2E8F0);
+  // ignore: unused_field
   static const Color successColor = Color(0xFF48BB78);
   static const Color errorColor = Color(0xFFE53E3E);
 
@@ -39,15 +48,21 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
+  void _clearErrors() {
+    setState(() {
+      _emailError = '';
+      _passwordError = '';
+      _generalError = '';
+    });
+  }
+
   Future<void> _handleSignIn() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-      _errorMessage = '';
-    });
+    _clearErrors();
+    setState(() => _isLoading = true);
 
     try {
       // Check device approval before attempting login using AuthService method
@@ -92,9 +107,18 @@ class _SignInScreenState extends State<SignInScreen> {
         setState(() {
           // Handle specific error codes
           if (response.code == 'INVALID_CREDENTIALS') {
-            _errorMessage = 'Invalid email or password. Please try again.';
+            _emailError = 'Invalid email or password';
+            _passwordError = 'Invalid email or password';
+          } else if (response.code == 'USER_NOT_FOUND') {
+            _emailError = 'No account found with this email';
+          } else if (response.code == 'INVALID_PASSWORD') {
+            _passwordError = 'Incorrect password';
+          } else if (response.error != null && response.error!.toLowerCase().contains('network')) {
+            _generalError = 'Network error. Please check your connection.';
+          } else if (response.error != null && response.error!.toLowerCase().contains('server')) {
+            _generalError = 'Server error. Please try again later.';
           } else {
-            _errorMessage = response.error ?? 'Sign in failed. Please try again.';
+            _generalError = response.error ?? 'Sign in failed. Please try again.';
           }
         });
       }
@@ -102,9 +126,9 @@ class _SignInScreenState extends State<SignInScreen> {
       print('Sign in error: $e');
       setState(() {
         if (e is AuthError) {
-          _errorMessage = e.error;
+          _generalError = e.error;
         } else {
-          _errorMessage = 'An error occurred. Please try again.';
+          _generalError = 'An unexpected error occurred. Please try again.';
         }
       });
     } finally {
@@ -184,13 +208,22 @@ class _SignInScreenState extends State<SignInScreen> {
                   EmailInputField(
                     controller: _emailController,
                     onChanged: (value) {
-                      if (_errorMessage.isNotEmpty) {
-                        setState(() {
-                          _errorMessage = '';
-                        });
+                      if (_emailError.isNotEmpty || _generalError.isNotEmpty) {
+                        _clearErrors();
                       }
                     },
                   ),
+                  if (_emailError.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6.0, left: 4.0),
+                      child: Text(
+                        _emailError,
+                        style: TextStyle(
+                          color: errorColor,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               
@@ -212,13 +245,22 @@ class _SignInScreenState extends State<SignInScreen> {
                   PasswordInputField(
                     controller: _passwordController,
                     onChanged: (value) {
-                      if (_errorMessage.isNotEmpty) {
-                        setState(() {
-                          _errorMessage = '';
-                        });
+                      if (_passwordError.isNotEmpty || _generalError.isNotEmpty) {
+                        _clearErrors();
                       }
                     },
                   ),
+                  if (_passwordError.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6.0, left: 4.0),
+                      child: Text(
+                        _passwordError,
+                        style: TextStyle(
+                          color: errorColor,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               
@@ -246,8 +288,8 @@ class _SignInScreenState extends State<SignInScreen> {
               
               SizedBox(height: 24),
               
-              // Error message
-              if (_errorMessage.isNotEmpty)
+              // General error message
+              if (_generalError.isNotEmpty)
                 Container(
                   padding: EdgeInsets.all(12),
                   margin: EdgeInsets.only(bottom: 16),
@@ -257,7 +299,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     border: Border.all(color: errorColor.withOpacity(0.3)),
                   ),
                   child: Text(
-                    _errorMessage,
+                    _generalError,
                     style: TextStyle(
                       color: errorColor,
                       fontSize: 14,

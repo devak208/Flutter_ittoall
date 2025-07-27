@@ -269,21 +269,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       await _printerService.testPrint();
-      setState(() {
-        _statusMessage = 'Test page printed successfully!';
-        _isSuccess = true;
-      });
-      _showSnackBar('Test page printed successfully!', backgroundColor: successColor);
+      if (mounted) { // Check if widget is still mounted
+        setState(() {
+          _statusMessage = 'Test page printed successfully!';
+          _isSuccess = true;
+        });
+        _showSnackBar('Test page printed successfully!', backgroundColor: successColor);
+      }
     } catch (e) {
-      setState(() {
-        _statusMessage = 'Failed to print test page: $e';
-        _isSuccess = false;
-      });
-      _showSnackBar('Failed to print test page: $e', backgroundColor: errorColor);
+      if (mounted) { // Check if widget is still mounted
+        setState(() {
+          _statusMessage = 'Failed to print test page: $e';
+          _isSuccess = false;
+        });
+        _showSnackBar('Failed to print test page: $e', backgroundColor: errorColor);
+      }
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 

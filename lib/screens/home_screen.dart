@@ -14,6 +14,7 @@ import '../main.dart';
 import './quick_scan.dart';
 import 'order_history_screen.dart';
 import 'settings_screen.dart';
+import '../components/approval_expiration_timer.dart';
 
 class HomeScreen extends StatefulWidget {
   @override
@@ -1210,6 +1211,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
           actions: [
+            Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: ApprovalExpirationTimer(),
+            ),
             IconButton(
               icon: Icon(Icons.qr_code_scanner, color: textPrimary, size: 24),
               onPressed:

@@ -4,11 +4,13 @@ class OrderRequest {
   final String? userId;
   final String phoneNumber;
   final List<OrderItem> items;
+  final String orderNumber;
 
   OrderRequest({
     this.userId,
     required this.phoneNumber,
     required this.items,
+    required this.orderNumber,
   });
 
   Map<String, dynamic> toJson() {
@@ -16,6 +18,7 @@ class OrderRequest {
       'userId': userId,
       'phoneNumber': phoneNumber,
       'items': items.map((item) => item.toJson()).toList(),
+      'orderNumber': orderNumber,
     };
   }
 }

@@ -5,9 +5,10 @@ import '../models/auth_models.dart';
 import '../models/api_models.dart';
 import '../utils/device_utils.dart';
 import 'api_service.dart';
+import 'connectivity_service.dart';
 
 class AuthService {
-  static const String baseUrl = 'http://api.devdock.site/api'; // Updated to use localhost
+  static const String baseUrl = 'http://192.168.35.156:5000/api'; // Updated to use localhost
   static const String _sessionKey = 'session_data';
   static const String _userKey = 'user_data';
 
@@ -473,6 +474,9 @@ class AuthService {
   }
 
   // Check device approval - utility method
+  // Add this to your existing AuthService class
+  
+  // Check device approval with offline support
   static Future<Map<String, dynamic>> checkDeviceApproval() async {
     try {
       String deviceId = await DeviceUtils.getDeviceId();
@@ -485,6 +489,7 @@ class AuthService {
         return {
           'approved': true,
           'deviceId': deviceId,
+          'offline': !ConnectivityService().isConnected,
         };
       } else {
         print('AuthService: Device is not approved or disabled');
@@ -492,6 +497,7 @@ class AuthService {
           'approved': false,
           'deviceId': deviceId,
           'reason': response.success ? 'not_approved' : 'api_error',
+          'offline': !ConnectivityService().isConnected,
         };
       }
     } catch (e) {
@@ -500,6 +506,7 @@ class AuthService {
         'approved': false,
         'reason': 'network_error',
         'error': e.toString(),
+        'offline': !ConnectivityService().isConnected,
       };
     }
   }

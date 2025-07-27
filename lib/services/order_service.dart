@@ -6,15 +6,16 @@ import '../models/product.dart';
 import '../services/auth_service.dart'; // Replace session_utils with auth_service
 
 class OrderService {
-  static const String baseUrl = 'http://api.devdock.site/api/v1/orders';
+  static const String baseUrl = 'http://192.168.35.156:5000/api/v1/orders';
 
   static Future<OrderResponse> createOrder({
     required String phoneNumber,
     required List<Product> items,
+    required String orderNumber,
   }) async {
     try {
       // Get auth token if available
-      final String? token = AuthService.token; // Use AuthService instead of SessionUtils
+      final String? token = AuthService.token;
       
       // Prepare headers
       final Map<String, String> headers = {
@@ -37,6 +38,7 @@ class OrderService {
       final OrderRequest orderRequest = OrderRequest(
         phoneNumber: phoneNumber,
         items: orderItems,
+        orderNumber: orderNumber,
       );
       
       // Make API call

@@ -9,8 +9,10 @@ import '../models/auth_models.dart';
 import 'home_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
+  const SignUpScreen({Key? key}) : super(key: key);
+  
   @override
-  _SignUpScreenState createState() => _SignUpScreenState();
+  State<SignUpScreen> createState() => _SignUpScreenState();
 }
 
 class _SignUpScreenState extends State<SignUpScreen> {
@@ -20,16 +22,26 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final TextEditingController _confirmPasswordController = TextEditingController();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
-  String _errorMessage = '';
+  
+  // Field-specific error messages
+  String _nameError = '';
+  String _emailError = '';
+  String _passwordError = '';
+  String _confirmPasswordError = '';
+  String _generalError = '';
 
   // Theme colors - Clean and minimal
   static const Color primaryColor = Color(0xFF2D3748);
+  // ignore: unused_field
   static const Color accentColor = Color(0xFF4A5568);
   static const Color backgroundColor = Color(0xFFF7FAFC);
+  // ignore: unused_field
   static const Color cardColor = Colors.white;
   static const Color textPrimary = Color(0xFF2D3748);
   static const Color textSecondary = Color(0xFF718096);
+  // ignore: unused_field
   static const Color borderColor = Color(0xFFE2E8F0);
+  // ignore: unused_field
   static const Color successColor = Color(0xFF48BB78);
   static const Color errorColor = Color(0xFFE53E3E);
 
@@ -42,15 +54,23 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
+  void _clearErrors() {
+    setState(() {
+      _nameError = '';
+      _emailError = '';
+      _passwordError = '';
+      _confirmPasswordError = '';
+      _generalError = '';
+    });
+  }
+
   Future<void> _handleSignUp() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-      _errorMessage = '';
-    });
+    _clearErrors();
+    setState(() => _isLoading = true);
 
     try {
       AuthResponse response = await AuthService.signUp(
@@ -61,23 +81,33 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
       if (response.success) {
         // Navigate to home screen on successful registration
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => HomeScreen()),
-        );
+        if (mounted) { // Add this check
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => HomeScreen()),
+          );
+        }
       } else {
         setState(() {
           // Handle specific error codes
           if (response.code == 'USER_ALREADY_EXISTS') {
-            _errorMessage = 'An account with this email already exists. Please sign in instead.';
+            _emailError = 'An account with this email already exists';
+          } else if (response.code == 'INVALID_EMAIL') {
+            _emailError = 'Please enter a valid email address';
+          } else if (response.code == 'WEAK_PASSWORD') {
+            _passwordError = 'Password is too weak. Please use a stronger password';
+          } else if (response.error != null && response.error!.toLowerCase().contains('network')) {
+            _generalError = 'Network error. Please check your connection.';
+          } else if (response.error != null && response.error!.toLowerCase().contains('server')) {
+            _generalError = 'Server error. Please try again later.';
           } else {
-            _errorMessage = response.error ?? 'Registration failed. Please try again.';
+            _generalError = response.error ?? 'Registration failed. Please try again.';
           }
         });
       }
     } catch (e) {
       setState(() {
-        _errorMessage = 'Network error. Please check your connection and try again.';
+        _generalError = 'Network error. Please check your connection and try again.';
       });
     } finally {
       setState(() {
@@ -172,13 +202,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       NameInputField(
                         controller: _nameController,
                         onChanged: (value) {
-                          if (_errorMessage.isNotEmpty) {
-                            setState(() {
-                              _errorMessage = '';
-                            });
+                          if (_nameError.isNotEmpty || _generalError.isNotEmpty) {
+                            _clearErrors();
                           }
                         },
                       ),
+                      if (_nameError.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6.0, left: 4.0),
+                          child: Text(
+                            _nameError,
+                            style: TextStyle(
+                              color: errorColor,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   
@@ -200,13 +239,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       EmailInputField(
                         controller: _emailController,
                         onChanged: (value) {
-                          if (_errorMessage.isNotEmpty) {
-                            setState(() {
-                              _errorMessage = '';
-                            });
+                          if (_emailError.isNotEmpty || _generalError.isNotEmpty) {
+                            _clearErrors();
                           }
                         },
                       ),
+                      if (_emailError.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6.0, left: 4.0),
+                          child: Text(
+                            _emailError,
+                            style: TextStyle(
+                              color: errorColor,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   
@@ -228,13 +276,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       PasswordInputField(
                         controller: _passwordController,
                         onChanged: (value) {
-                          if (_errorMessage.isNotEmpty) {
-                            setState(() {
-                              _errorMessage = '';
-                            });
+                          if (_passwordError.isNotEmpty || _generalError.isNotEmpty) {
+                            _clearErrors();
                           }
                         },
                       ),
+                      if (_passwordError.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6.0, left: 4.0),
+                          child: Text(
+                            _passwordError,
+                            style: TextStyle(
+                              color: errorColor,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   
@@ -257,20 +314,29 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         controller: _confirmPasswordController,
                         passwordController: _passwordController,
                         onChanged: (value) {
-                          if (_errorMessage.isNotEmpty) {
-                            setState(() {
-                              _errorMessage = '';
-                            });
+                          if (_confirmPasswordError.isNotEmpty || _generalError.isNotEmpty) {
+                            _clearErrors();
                           }
                         },
                       ),
+                      if (_confirmPasswordError.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6.0, left: 4.0),
+                          child: Text(
+                            _confirmPasswordError,
+                            style: TextStyle(
+                              color: errorColor,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   
                   SizedBox(height: 32),
                   
-                  // Error message
-                  if (_errorMessage.isNotEmpty)
+                  // General error message
+                  if (_generalError.isNotEmpty)
                     Container(
                       padding: EdgeInsets.all(12),
                       margin: EdgeInsets.only(bottom: 16),
@@ -280,7 +346,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         border: Border.all(color: errorColor.withOpacity(0.3)),
                       ),
                       child: Text(
-                        _errorMessage,
+                        _generalError,
                         style: TextStyle(
                           color: errorColor,
                           fontSize: 14,
