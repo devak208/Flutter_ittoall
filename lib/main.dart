@@ -10,7 +10,7 @@ import 'services/bluetooth_printer_service.dart';
 import 'services/connectivity_service.dart';
 import 'services/api_service.dart';
 import 'offline_services/offline_service_initializer.dart';
-
+import 'services/device_approval_cache_service.dart';
 void main() async {
   // Ensure Flutter is initialized
   WidgetsFlutterBinding.ensureInitialized();
@@ -138,14 +138,17 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     try {
       print('=== App Initialization Started ===');
       _updateStatus('Starting up...');
-      print('needsRefresh: ${ProductCacheService.instance.needsRefresh}');
-      print('hasProducts: ${ProductCacheService.instance.hasProducts}');
-  
+      
       // Show loading for at least 1 second for better UX
       await Future.delayed(Duration(seconds: 1));
       
+      // Initialize device approval cache service
+      _updateStatus('Initializing device approval cache...');
+      await DeviceApprovalCacheService.instance.init();
+      print('Device approval cache initialized');
+      
       // Initialize product cache service
-      _updateStatus('Initializing cache...');
+      _updateStatus('Initializing product cache...');
       await ProductCacheService.instance.init();
       print('Product cache initialized');
       

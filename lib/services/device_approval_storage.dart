@@ -13,6 +13,10 @@ class DeviceApprovalStorage {
     try {
       final prefs = await SharedPreferences.getInstance();
       
+      // Use the expiresAt from the response if available, otherwise calculate a new one
+      final DateTime expiresAt = approvalData.expiresAt ?? 
+          DateTime.now().add(expirationDuration ?? _defaultExpirationDuration);
+      
       // Create a map with the approval data and additional fields
       final Map<String, dynamic> dataToStore = {
         'success': approvalData.success,
@@ -20,9 +24,7 @@ class DeviceApprovalStorage {
         'isApproved': approvalData.isApproved,
         'message': approvalData.message,
         'timestamp': DateTime.now().toIso8601String(),
-        'expiresAt': DateTime.now()
-            .add(expirationDuration ?? _defaultExpirationDuration)
-            .toIso8601String(),
+        'expiresAt': expiresAt.toIso8601String(),
       };
       
       // Save as JSON string

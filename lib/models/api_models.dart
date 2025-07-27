@@ -3,12 +3,14 @@ class DeviceApprovalResponse {
   final String androidId;
   final bool isApproved;
   final String message;
+  final DateTime? expiresAt; // Add this field
 
   DeviceApprovalResponse({
     required this.success,
     required this.androidId,
     required this.isApproved,
     required this.message,
+    this.expiresAt, // Add this parameter
   });
 
   factory DeviceApprovalResponse.fromJson(Map<String, dynamic> json) {
@@ -17,6 +19,7 @@ class DeviceApprovalResponse {
       androidId: json['androidId'] ?? '',
       isApproved: json['isApproved'] ?? false,
       message: json['message'] ?? '',
+      expiresAt: json['expiresAt'] != null ? DateTime.parse(json['expiresAt']) : null, // Parse the expiresAt field
     );
   }
 }

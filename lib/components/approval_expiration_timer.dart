@@ -1,43 +1,74 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../services/device_approval_storage.dart';
-import '../services/auth_service.dart';
+import 'package:intl/intl.dart';  
+// Replace this import
+// import '../services/device_approval_storage.dart';
+// With this import
+import '../services/device_approval_cache_service.dart';
 import '../screens/access_request_screen.dart';
 
 
 class ApprovalExpirationTimer extends StatefulWidget {
-  const ApprovalExpirationTimer({Key? key}) : super(key: key);
+  const ApprovalExpirationTimer({super.key});
 
   @override
-  _ApprovalExpirationTimerState createState() => _ApprovalExpirationTimerState();
+  ApprovalExpirationTimerState createState() => ApprovalExpirationTimerState();
 }
 
-class _ApprovalExpirationTimerState extends State<ApprovalExpirationTimer> {
+class ApprovalExpirationTimerState extends State<ApprovalExpirationTimer> {
   DateTime? _expiresAt;
   Timer? _timer;
   String _displayText = "";
   bool _isExpired = false;
+  bool _isExpiringTomorrow = false;
 
   @override
   void initState() {
     super.initState();
     _loadExpirationData();
     // Update every minute
-    _timer = Timer.periodic(Duration(minutes: 1), (_) => _updateRemainingTime());
+    _timer = Timer.periodic(Duration(minutes: 1), (_) => _updateExpirationDisplay());
   }
 
   Future<void> _loadExpirationData() async {
-    final data = await DeviceApprovalStorage.getDeviceApproval();
+    // Replace this line
+    // final data = await DeviceApprovalStorage.getDeviceApproval();
+    // With this line
+    final data = await DeviceApprovalCacheService.instance.getDeviceApproval();
     if (data != null && data['expiresAt'] != null) {
       setState(() {
         _expiresAt = data['expiresAt'];
         _isExpired = data['isExpired'] ?? false;
       });
-      _updateRemainingTime();
+      _updateExpirationDisplay();
     }
   }
 
-  void _updateRemainingTime() {
+  // Check if device approval is expiring tomorrow
+  bool _checkIfExpiringTomorrow() {
+    if (_expiresAt == null) return false;
+    
+    final expiresAt = _expiresAt!;
+    
+    // Create tomorrow date without reassigning
+    var now = DateTime.now();
+    var tomorrow = DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
+    var endOfTomorrow = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 23, 59, 59, 999); // End of tomorrow
+    
+    // Create today date without reassigning
+    var today = DateTime(now.year, now.month, now.day);
+    var endOfToday = DateTime(today.year, today.month, today.day, 23, 59, 59, 999); // End of today
+    
+    return expiresAt.isBefore(endOfTomorrow) && expiresAt.isAfter(endOfToday);
+  }
+  
+  // Check if device approval is expired
+  bool _checkIfExpired() {
+    if (_expiresAt == null) return false;
+    return _expiresAt!.isBefore(DateTime.now());
+  }
+
+  void _updateExpirationDisplay() {
     if (_expiresAt == null) {
       setState(() {
         _displayText = "No approval data";
@@ -45,30 +76,34 @@ class _ApprovalExpirationTimerState extends State<ApprovalExpirationTimer> {
       return;
     }
 
-    final now = DateTime.now();
-    if (now.isAfter(_expiresAt!)) {
+    // Check expiration status
+    final isExpired = _checkIfExpired();
+    final isExpiringTomorrow = _checkIfExpiringTomorrow();
+    
+    setState(() {
+      _isExpired = isExpired;
+      _isExpiringTomorrow = isExpiringTomorrow;
+    });
+
+    if (isExpired) {
       setState(() {
         _displayText = "Approval expired";
-        _isExpired = true;
       });
       
       // If expired, log out user and clear data
-      if (_isExpired) {
-        _handleExpiredApproval();
-      }
+      _handleExpiredApproval();
       return;
     }
 
-    final remaining = _expiresAt!.difference(now);
+    // Format the expiration date with 12-hour format and AM/PM indicator
+    final DateFormat formatter = DateFormat('MMM dd, yyyy, hh:mm a');
+    final String formattedDate = formatter.format(_expiresAt!);
+    
+    // Add warning if expiring tomorrow
+    final String expirationWarning = isExpiringTomorrow ? " (Expires tomorrow)" : "";
+    
     setState(() {
-      if (remaining.inDays > 0) {
-        _displayText = "Expires in ${remaining.inDays}d ${remaining.inHours % 24}h";
-      } else if (remaining.inHours > 0) {
-        _displayText = "Expires in ${remaining.inHours}h ${remaining.inMinutes % 60}m";
-      } else {
-        _displayText = "Expires in ${remaining.inMinutes}m";
-      }
-      _isExpired = false;
+      _displayText = formattedDate + expirationWarning;
     });
   }
 
@@ -94,14 +129,16 @@ class _ApprovalExpirationTimerState extends State<ApprovalExpirationTimer> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: _isExpired ? Colors.red.withOpacity(0.8) : Colors.blue.withOpacity(0.8),
+        color: _isExpired ? Colors.red.withAlpha(204) : 
+               _isExpiringTomorrow ? Colors.orange.withAlpha(204) : 
+               Colors.blue.withAlpha(204),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Text(
         _displayText,
-        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
       ),
     );
   }

@@ -6,7 +6,7 @@ import '../models/product.dart';
 import '../services/auth_service.dart'; // Replace session_utils with auth_service
 
 class OrderService {
-  static const String baseUrl = 'http://192.168.35.156:5000/api/v1/orders';
+  static const String baseUrl = 'http://192.168.35.56:5000/api/v1/orders';
 
   static Future<OrderResponse> createOrder({
     required String phoneNumber,

@@ -8,7 +8,7 @@ import 'api_service.dart';
 import 'connectivity_service.dart';
 
 class AuthService {
-  static const String baseUrl = 'http://192.168.35.156:5000/api'; // Updated to use localhost
+  static const String baseUrl = 'http://192.168.35.56:5000/api'; // Updated to use localhost
   static const String _sessionKey = 'session_data';
   static const String _userKey = 'user_data';
 
@@ -529,9 +529,35 @@ class AuthService {
         };
       }
       
-      print('AuthService: Device approved, checking token...');
+      // Check if device is offline
+      bool isOffline = !ConnectivityService().isConnected;
+      print('AuthService: Device approved, device is ${isOffline ? "offline" : "online"}');
       
-      // Then validate token
+      // If device is offline, skip token validation and use cached user data
+      if (isOffline) {
+        print('AuthService: Device is offline, skipping token validation');
+        // Use cached user data if available
+        if (_currentUser != null) {
+          return {
+            'valid': true,
+            'user': _currentUser,
+            'reason': 'offline_mode',
+            'message': 'Using cached data in offline mode',
+            'deviceResult': deviceResult,
+          };
+        } else {
+          // No cached user data available
+          return {
+            'valid': false,
+            'reason': 'no_cached_user',
+            'message': 'No user data available in offline mode',
+            'deviceResult': deviceResult,
+          };
+        }
+      }
+      
+      // If online, proceed with token validation
+      print('AuthService: Device is online, checking token...');
       var tokenResult = await validateTokenForHome();
       return {
         'valid': tokenResult['valid'],

@@ -5,7 +5,7 @@ import '../services/device_approval_storage.dart';
 import '../services/connectivity_service.dart';
 import '../services/api_service.dart';
 import '../utils/device_utils.dart';
-
+import '../services/device_approval_cache_service.dart';
 class OfflineDeviceManager {
   // Singleton pattern
   static final OfflineDeviceManager _instance = OfflineDeviceManager._internal();
@@ -19,6 +19,7 @@ class OfflineDeviceManager {
   final ConnectivityService _connectivityService = ConnectivityService();
   
   // Check device approval status with offline support
+  // Update the checkDeviceStatus method in OfflineDeviceManager class
   Future<Map<String, dynamic>> checkDeviceStatus() async {
     try {
       String deviceId = await DeviceUtils.getDeviceId();
@@ -28,7 +29,7 @@ class OfflineDeviceManager {
       bool isConnected = await _connectivityService.checkConnectivity();
       
       // Get stored approval data
-      final storedData = await DeviceApprovalStorage.getDeviceApproval();
+      final storedData = await DeviceApprovalCacheService.instance.getDeviceApproval();
       
       // If we're offline, use stored data
       if (!isConnected) {
@@ -42,6 +43,7 @@ class OfflineDeviceManager {
               'deviceId': deviceId,
               'offline': true,
               'expired': true,
+              'is_expired': true, // New field as requested
               'message': 'Your device approval has expired. Please connect to the internet to renew.',
               'data': storedData['data'],
               'expiresAt': storedData['expiresAt'],
@@ -53,6 +55,7 @@ class OfflineDeviceManager {
               'deviceId': deviceId,
               'offline': true,
               'expired': false,
+              'is_expired': false, // New field as requested
               'message': 'Using offline data',
               'data': storedData['data'],
               'expiresAt': storedData['expiresAt'],
@@ -65,6 +68,7 @@ class OfflineDeviceManager {
             'deviceId': deviceId,
             'offline': true,
             'expired': false,
+            'is_expired': false, // New field as requested
             'message': 'No device approval data available offline. Please connect to the internet.',
           };
         }
@@ -73,7 +77,7 @@ class OfflineDeviceManager {
       // If we're online, check if we need to refresh from server
       if (storedData != null && !storedData['isExpired']) {
         // If we have valid data and it's not time to refresh yet, use it
-        bool shouldRefresh = await DeviceApprovalStorage.shouldRefreshFromServer();
+        bool shouldRefresh = await DeviceApprovalCacheService.instance.shouldRefreshFromServer();
         if (!shouldRefresh) {
           print('OfflineDeviceManager: Using cached data (not expired yet)');
           return {
@@ -81,6 +85,7 @@ class OfflineDeviceManager {
             'deviceId': deviceId,
             'offline': false,
             'expired': false,
+            'is_expired': false, // New field as requested
             'message': 'Using cached data',
             'data': storedData['data'],
             'expiresAt': storedData['expiresAt'],
@@ -94,7 +99,21 @@ class OfflineDeviceManager {
       
       // Store the response for offline use if it's successful
       if (response.success) {
-        await DeviceApprovalStorage.saveDeviceApproval(response);
+        await DeviceApprovalCacheService.instance.saveDeviceApproval(response);
+        
+        // Get the updated data with expiration info
+        final updatedData = await DeviceApprovalCacheService.instance.getDeviceApproval();
+        
+        return {
+          'approved': response.isApproved,
+          'deviceId': deviceId,
+          'offline': false,
+          'expired': updatedData?['isExpired'] ?? false,
+          'is_expired': updatedData?['isExpired'] ?? false, // New field as requested
+          'message': response.message,
+          'data': response,
+          'expiresAt': updatedData?['expiresAt'],
+        };
       }
       
       return {
@@ -102,6 +121,7 @@ class OfflineDeviceManager {
         'deviceId': deviceId,
         'offline': false,
         'expired': false,
+        'is_expired': false, // New field as requested
         'message': response.message,
         'data': response,
       };
@@ -112,11 +132,13 @@ class OfflineDeviceManager {
         'deviceId': await DeviceUtils.getDeviceId(),
         'offline': !_connectivityService.isConnected,
         'error': e.toString(),
+        'is_expired': false, // New field as requested
         'message': 'Error checking device status',
       };
     }
   }
   
+  // Update the syncDeviceData method in OfflineDeviceManager class
   // Show notification for expired device approval
   void showExpirationNotification(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
