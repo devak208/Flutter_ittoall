@@ -3,6 +3,8 @@ import '../services/connectivity_service.dart';
 import '../services/device_approval_storage.dart';
 import 'offline_device_manager.dart';
 import '../screens/access_request_screen.dart';
+// Add this import
+import '../services/product_cache_service.dart';
 
 class OfflineServiceInitializer {
   static final OfflineServiceInitializer _instance = OfflineServiceInitializer._internal();
@@ -50,6 +52,10 @@ class OfflineServiceInitializer {
     if (_connectivityService.isConnected) {
       print('OfflineServiceInitializer: Online connection detected, forcing device data sync');
       await _deviceManager.syncDeviceData(forceRefresh: true);
+      
+      // Also sync products when connectivity is restored
+      print('OfflineServiceInitializer: Syncing products after connectivity restored');
+      await ProductCacheService.instance.syncProducts();
     }
   }
 }

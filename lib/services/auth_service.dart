@@ -8,7 +8,7 @@ import 'api_service.dart';
 import 'connectivity_service.dart';
 
 class AuthService {
-  static const String baseUrl = 'http://192.168.35.56:5000/api'; // Updated to use localhost
+  static const String baseUrl = 'http://192.168.35.156:5000/api'; // Updated to use localhost
   static const String _sessionKey = 'session_data';
   static const String _userKey = 'user_data';
 

@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../services/product_service.dart';
 import '../services/cart_service.dart';
 import '../services/product_cache_service.dart';
+import '../services/connectivity_service.dart';
 import '../models/auth_models.dart';
 import '../models/product.dart';
 import 'qr_scanner_screen.dart';
@@ -191,33 +192,63 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     });
 
     try {
-      final result = await ProductService.getProducts(
-        limit: 20,
-        cursor: isRefresh ? null : _nextCursor,
-        direction: 'next',
-        search: _searchQuery.isEmpty ? null : _searchQuery,
-      );
+      // Check connectivity status
+      bool isConnected = await ConnectivityService().checkConnectivity();
+      
+      if (isConnected) {
+        // Online mode - fetch from server
+        final result = await ProductService.getProducts(
+          limit: 20,
+          cursor: isRefresh ? null : _nextCursor,
+          direction: 'next',
+          search: _searchQuery.isEmpty ? null : _searchQuery,
+        );
 
-      if (result['success']) {
-        final List<Product> newProducts = result['products'];
-        final pagination = result['pagination'];
+        if (result['success']) {
+          final List<Product> newProducts = result['products'];
+          final pagination = result['pagination'];
 
-        if (mounted) {
-          setState(() {
-            if (isRefresh) {
-              _products = newProducts;
-            } else {
-              _products.addAll(newProducts);
-            }
-            _hasMoreProducts = pagination['hasMore'] ?? false;
-            _nextCursor = pagination['nextCursor'];
-          });
+          if (mounted) {
+            setState(() {
+              if (isRefresh) {
+                _products = newProducts;
+              } else {
+                _products.addAll(newProducts);
+              }
+              _hasMoreProducts = pagination['hasMore'] ?? false;
+              _nextCursor = pagination['nextCursor'];
+            });
+          }
+        } else {
+          _showSnackBar(
+            result['error'] ?? 'Failed to load products',
+            backgroundColor: Colors.red[700]!,
+          );
         }
       } else {
+        // Offline mode - use cached products
         _showSnackBar(
-          result['error'] ?? 'Failed to load products',
-          backgroundColor: Colors.red[700]!,
+          'You are offline. Using cached products.',
+          backgroundColor: Colors.orange[700]!,
+          duration: Duration(seconds: 3),
         );
+        
+        // Get products from cache based on search query
+        List<Product> cachedProducts = [];
+        if (_searchQuery.isEmpty) {
+          // Get all cached products
+          cachedProducts = ProductCacheService.instance.getAllCachedProducts();
+        } else {
+          // Search in cached products
+          cachedProducts = ProductCacheService.instance.searchProductsByCodePattern(_searchQuery);
+        }
+        
+        if (mounted) {
+          setState(() {
+            _products = cachedProducts;
+            _hasMoreProducts = false; // No pagination in offline mode
+          });
+        }
       }
     } catch (e) {
       print('Error loading products: $e');
@@ -225,6 +256,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         'Error loading products',
         backgroundColor: Colors.red[700]!,
       );
+      
+      // Try to load from cache as fallback
+      try {
+        List<Product> cachedProducts = ProductCacheService.instance.getAllCachedProducts();
+        if (mounted && cachedProducts.isNotEmpty) {
+          setState(() {
+            _products = cachedProducts;
+            _hasMoreProducts = false;
+          });
+          _showSnackBar(
+            'Using cached products due to error',
+            backgroundColor: Colors.orange[700]!,
+          );
+        }
+      } catch (cacheError) {
+        print('Error loading cached products: $cacheError');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoadingProducts = false);
@@ -239,19 +287,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _isSearching = true;
     });
 
-    // Debounce the API call to avoid too many requests
-    Future.delayed(Duration(milliseconds: 500), () {
-      if (query == _searchQuery) {
-        _loadProducts(isRefresh: true);
+    // Check if we're online
+    ConnectivityService().checkConnectivity().then((isConnected) {
+      if (isConnected) {
+        // Online search - use API
+        // Debounce the API call to avoid too many requests
+        Future.delayed(Duration(milliseconds: 500), () {
+          if (query == _searchQuery) {
+            _loadProducts(isRefresh: true);
+          }
+        });
+      } else {
+        // Offline search - use local cache
+        _searchLocalProducts(query);
       }
     });
   }
 
-  /*   void _searchLocalProducts(String query) {
+  void _searchLocalProducts(String query) {
     if (query.isEmpty) {
       setState(() {
         _localSearchResults = [];
         _showLocalResults = false;
+        // Load all cached products when search is cleared
+        _products = ProductCacheService.instance.getAllCachedProducts();
       });
       return;
     }
@@ -260,12 +319,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final results = ProductCacheService.instance.searchProductsByCodePattern(query);
     
     setState(() {
-      _localSearchResults = results;
+      _products = results;
       _isSearching = false;
+      _hasMoreProducts = false; // No pagination in local search
     });
   }
-   */
-  /*   void _viewProductDetails(Product product) {
+  
+  void _viewProductDetails(Product product) {
     // No need to make an API call here, just use the product data we already have
     showDialog(
       context: context,
@@ -276,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _searchController.clear();
     _onSearchChanged('');
   }
-/*    */
+
   Widget _buildProductDetailsDialog(Product product) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -343,8 +403,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             SizedBox(height: 16),
             
             // Description if available
-            if (product.description != null && product.description!.isNotEmpty) ...[
-              Text(
+            if (product.description != null && product.description!.isNotEmpty) ...[              Text(
                 'Description:',
                 style: TextStyle(
                   fontSize: 14,
@@ -387,7 +446,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
   }
- */
   void _addToCart(Product product) async {
     try {
       // Use addProductFromCache instead of addProduct to avoid redundant API calls
@@ -974,7 +1032,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _buildProductCard(Product product) {
     return GestureDetector(
-      /* onTap: () => _viewProductDetails(product), */
+      onTap: () => _viewProductDetails(product),
       child: Container(
         decoration: BoxDecoration(
           color: cardColor,
@@ -1160,6 +1218,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _syncProductsIfNeeded() async {
+    // Check connectivity first
+    bool isConnected = await ConnectivityService().checkConnectivity();
+    
+    if (!isConnected) {
+      print('HomeScreen: Offline mode - skipping product sync');
+      // Check if we have any cached products
+      if (!ProductCacheService.instance.hasProducts) {
+        _showSnackBar(
+          'You are offline with no cached products. Some features may be limited.',
+          backgroundColor: Colors.orange[700]!,
+          duration: Duration(seconds: 5),
+        );
+      } else {
+        _showSnackBar(
+          'Offline mode: Using ${ProductCacheService.instance.productCount} cached products',
+          backgroundColor: Colors.blue[700]!,
+          duration: Duration(seconds: 3),
+        );
+      }
+      return;
+    }
+    
+    // We're online, check if sync is needed
     if (ProductCacheService.instance.needsRefresh ||
         !ProductCacheService.instance.hasProducts) {
       // Sync products with context to show SnackBar notifications
@@ -1171,7 +1252,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (synced) {
         final allProducts = ProductCacheService.instance.getAllCachedProducts();
         print('All cached products (${allProducts.length}):');
-        for (final product in allProducts) {
+        for (final product in allProducts.take(5)) { // Log just first 5 for brevity
           print(
             '${product.proCode}: ${product.productName} - ₹${product.price}',
           );

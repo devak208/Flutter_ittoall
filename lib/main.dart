@@ -169,14 +169,19 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
         var offlineResult = await OfflineServiceInitializer().checkDeviceOnStartup(context);
         
         if (validationResult['valid']) {
-          print('Both authentication and device approval are valid, syncing products...');
-          _updateStatus('Syncing product data...');
+          print('Both authentication and device approval are valid, syncing products...');          
+          _updateStatus('Syncing product data...');          
           
-          // Sync device data when online
-          await OfflineServiceInitializer().syncDataWhenOnline();
+          // Check connectivity before attempting to sync
+          bool isConnected = await ConnectivityService().checkConnectivity();
           
-          // Sync products if needed
-          if (true) {
+          if (isConnected) {
+            // Only sync when online
+            print('Device is online, syncing data...');
+            // Sync device data when online
+            await OfflineServiceInitializer().syncDataWhenOnline();
+            
+            // Sync products if needed
             bool synced = await ProductCacheService.instance.syncProducts(context: context);
             if (synced) {
               print('Products synced successfully: ${ProductCacheService.instance.productCount} products');
@@ -192,7 +197,27 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
               print('Failed to sync products, using existing cache');
             }
           } else {
-            print('Using cached products: ${ProductCacheService.instance.productCount} products');
+            // Device is offline, use cached products
+            print('Device is offline, using cached products');
+            final cachedProducts = ProductCacheService.instance.getAllCachedProducts();
+            print('Using ${cachedProducts.length} cached products from Hive database');
+            
+            // Show a notification about offline mode
+            if (context != null && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Offline mode: Using ${cachedProducts.length} cached products',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  backgroundColor: Colors.blue[700],
+                  duration: Duration(seconds: 3),
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  margin: EdgeInsets.all(16),
+                ),
+              );
+            }
           }
           
           _updateStatus('Welcome back!');
