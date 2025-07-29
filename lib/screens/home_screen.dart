@@ -6,6 +6,7 @@ import '../services/product_service.dart';
 import '../services/cart_service.dart';
 import '../services/product_cache_service.dart';
 import '../services/connectivity_service.dart';
+import '../services/order_cache_service.dart';
 import '../models/auth_models.dart';
 import '../models/product.dart';
 import 'qr_scanner_screen.dart';
@@ -501,6 +502,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _handleSignOut() async {
+    // Check if offline and has pending orders
+    final connectivityService = ConnectivityService();
+    final isConnected = await connectivityService.checkConnectivity();
+    
+    if (!isConnected) {
+      // Check for pending orders when offline
+      final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+      if (pendingOrders.isNotEmpty) {
+        _showOfflineLogoutRestrictionDialog(pendingOrders.length);
+        return;
+      }
+    }
+
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -534,6 +548,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       context: context,
       barrierDismissible: false,
       builder: (context) => _buildLoadingDialog(message),
+    );
+  }
+
+  void _showOfflineLogoutRestrictionDialog(int pendingOrdersCount) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _buildOfflineLogoutRestrictionDialog(pendingOrdersCount),
     );
   }
 
@@ -775,6 +797,123 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 color: textPrimary,
                 fontWeight: FontWeight.w500,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOfflineLogoutRestrictionDialog(int pendingOrdersCount) {
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      child: Container(
+        padding: EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Icon container
+            Container(
+              padding: EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.orange.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.wifi_off, color: Colors.orange, size: 28),
+            ),
+            SizedBox(height: 24),
+
+            // Title
+            Text(
+              'Cannot Sign Out',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: textPrimary,
+              ),
+            ),
+            SizedBox(height: 16),
+
+            // Message
+            Text(
+              'You have $pendingOrdersCount pending order${pendingOrdersCount > 1 ? 's' : ''} that need to be synced when online.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, color: textSecondary, height: 1.4),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'Please connect to the internet to sync your orders before signing out.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: textSecondary, height: 1.3),
+            ),
+            SizedBox(height: 24),
+
+            // Buttons
+            Row(
+              children: [
+                // View Orders button
+                Expanded(
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => OrderHistoryScreen()),
+                      );
+                    },
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: Text(
+                      'View Orders',
+                      style: TextStyle(
+                        color: primaryColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(width: 16),
+                // OK button
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      'OK',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1032,7 +1171,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _buildProductCard(Product product) {
     return GestureDetector(
-      onTap: () => _viewProductDetails(product),
+    /*   onTap: () => _viewProductDetails(product), */
       child: Container(
         decoration: BoxDecoration(
           color: cardColor,
@@ -1284,7 +1423,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             onPressed: () => _scaffoldKey.currentState?.openDrawer(),
           ),
           title: Text(
-            'Discover products',
+            'Home',
             style: TextStyle(
               color: textPrimary,
               fontSize: 20,
@@ -1293,7 +1432,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
           actions: [
             Padding(
-              padding: EdgeInsets.only(right: 16),
+              padding: EdgeInsets.only(right: 10),
               child: ApprovalExpirationTimer(),
             ),
             IconButton(

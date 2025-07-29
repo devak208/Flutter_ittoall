@@ -3,10 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/order_models.dart';
 import '../services/order_service.dart';
+import '../services/order_cache_service.dart';
+import '../services/connectivity_service.dart';
+import '../services/product_cache_service.dart';
+import '../utils/date_formatter.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
+  const OrderHistoryScreen({super.key});
+  
   @override
-  _OrderHistoryScreenState createState() => _OrderHistoryScreenState();
+  State<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
 }
 
 class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTickerProviderStateMixin {
@@ -23,14 +29,13 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
   final Color warningColor = Color(0xFFED8936);
 
   bool _isLoading = true;
-  bool _isLoadingMore = false;
   bool _hasError = false;
   String _errorMessage = '';
   List<OrderHistoryData> _orders = [];
-  PaginationData? _pagination;
   final ScrollController _scrollController = ScrollController();
   late AnimationController _refreshAnimationController;
   late Animation<double> _refreshAnimation;
+  bool _isInitialLoad = true; // Flag to track initial load
 
   @override
   void initState() {
@@ -51,15 +56,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
   }
 
   void _setupScrollListener() {
-    _scrollController.addListener(() {
-      if (_scrollController.position.pixels >=
-          _scrollController.position.maxScrollExtent - 200) {
-        if (!_isLoadingMore && _pagination != null && 
-            _pagination!.page < _pagination!.totalPages) {
-          _loadMoreOrders();
-        }
-      }
-    });
+    // No pagination needed anymore since we fetch all orders at once
   }
 
   Future<void> _loadOrders() async {
@@ -73,64 +70,117 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
     });
 
     try {
-      final response = await OrderService.getOrderHistory(page: 1, limit: 10);
+      // Only show pulling notification if not initial load
+      if (!_isInitialLoad && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                SizedBox(width: 16),
+                Text('Pulling orders from server...', style: TextStyle(color: Colors.white)),
+              ],
+            ),
+            backgroundColor: Colors.blue[700],
+            duration: Duration(seconds: 30), // Long duration as sync might take time
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            margin: EdgeInsets.all(16),
+          ),
+        );
+      }
+      
+      final response = await OrderService.getOrderHistory();
+      
+      // Hide pulling notification if not initial load
+      if (!_isInitialLoad && mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      }
       
       if (mounted) {
         setState(() {
           _isLoading = false;
           if (response.success) {
             _orders = response.data;
-            _pagination = response.pagination;
+            
+            // Only show success notification if not initial load
+            if (!_isInitialLoad) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Orders loaded: ${response.data.length} order(s) found',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  backgroundColor: Colors.green[700],
+                  duration: Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  margin: EdgeInsets.all(16),
+                ),
+              );
+            }
           } else {
             _hasError = true;
             _errorMessage = 'Failed to load orders. Please try again.';
+            
+            // Only show error notification if not initial load
+            if (!_isInitialLoad) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Failed to pull orders from server',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  backgroundColor: Colors.red[700],
+                  duration: Duration(seconds: 3),
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  margin: EdgeInsets.all(16),
+                ),
+              );
+            }
           }
         });
       }
     } catch (e) {
+      // Hide pulling notification if not initial load
+      if (!_isInitialLoad && mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      }
+      
       if (mounted) {
         setState(() {
           _isLoading = false;
           _hasError = true;
           _errorMessage = 'An error occurred. Please try again.';
         });
+        
+        // Only show error notification if not initial load
+        if (!_isInitialLoad) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Error pulling orders: ${e.toString()}',
+                style: TextStyle(color: Colors.white),
+              ),
+              backgroundColor: Colors.red[700],
+              duration: Duration(seconds: 3),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              margin: EdgeInsets.all(16),
+            ),
+          );
+        }
       }
     } finally {
       _refreshAnimationController.stop();
-    }
-  }
-
-  Future<void> _loadMoreOrders() async {
-    if (_isLoadingMore || _pagination == null) return;
-    
-    setState(() {
-      _isLoadingMore = true;
-    });
-
-    try {
-      final response = await OrderService.getOrderHistory(
-        page: _pagination!.page + 1,
-        limit: 10,
-      );
-      
-      if (mounted) {
-        setState(() {
-          _isLoadingMore = false;
-          if (response.success) {
-            _orders.addAll(response.data);
-            _pagination = response.pagination;
-          }
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoadingMore = false;
-        });
-        _showErrorSnackBar('Failed to load more orders');
+      // Mark initial load as complete
+      if (_isInitialLoad) {
+        _isInitialLoad = false;
       }
     }
   }
+
 
   void _showErrorSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -150,6 +200,123 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
     _refreshAnimationController.stop();
   }
 
+  // Enhanced method to sync both orders and products
+  Future<void> _syncPendingOrders() async {
+    // Check connectivity first
+    final connectivityService = ConnectivityService();
+    final isConnected = await connectivityService.checkConnectivity();
+    
+    if (!isConnected) {
+      if (mounted) {
+        _showErrorSnackBar('No internet connection. Please try again when online.');
+      }
+      return;
+    }
+    
+    if (!mounted) return;
+    
+    // Show comprehensive sync notification
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            ),
+            SizedBox(width: 16),
+            Text(
+              'Syncing orders and products...',
+              style: TextStyle(color: Colors.white),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.blue[700],
+        duration: Duration(seconds: 30),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        margin: EdgeInsets.all(16),
+      ),
+    );
+    
+    bool orderSyncSuccess = false;
+    bool productSyncSuccess = false;
+    int syncedOrders = 0;
+    
+    try {
+      // First, sync pending orders
+      final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+      if (pendingOrders.isNotEmpty) {
+        orderSyncSuccess = await OrderCacheService.instance.syncPendingOrders();
+        syncedOrders = pendingOrders.length;
+      } else {
+        orderSyncSuccess = true; // No orders to sync means success
+      }
+      
+      // Then, sync products to ensure they're up to date
+      try {
+        productSyncSuccess = await ProductCacheService.instance.syncProducts();
+      } catch (e) {
+        print('Product sync error: $e');
+        productSyncSuccess = false;
+      }
+      
+    } catch (e) {
+      print('Order sync error: $e');
+      orderSyncSuccess = false;
+    }
+    
+    // Hide the syncing notification
+    if (mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      
+      // Show result notification
+      String message;
+      Color backgroundColor;
+      
+      if (orderSyncSuccess && productSyncSuccess) {
+        if (syncedOrders > 0) {
+          message = 'Successfully synced $syncedOrders order(s) and updated products';
+        } else {
+          message = 'All data is up to date - no orders to sync';
+        }
+        backgroundColor = Colors.green[700]!;
+      } else if (orderSyncSuccess && !productSyncSuccess) {
+        message = syncedOrders > 0 
+            ? 'Orders synced ($syncedOrders), but product sync failed'
+            : 'No orders to sync, but product sync failed';
+        backgroundColor = Colors.orange[700]!;
+      } else if (!orderSyncSuccess && productSyncSuccess) {
+        message = 'Product sync completed, but order sync failed';
+        backgroundColor = Colors.orange[700]!;
+      } else {
+        message = 'Sync failed - please check your connection and try again';
+        backgroundColor = Colors.red[700]!;
+      }
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: TextStyle(color: Colors.white),
+          ),
+          backgroundColor: backgroundColor,
+          duration: Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          margin: EdgeInsets.all(16),
+        ),
+      );
+      
+      // Reload orders after sync (regardless of success to show current state)
+      await _loadOrders();
+    }
+  }
+  
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -168,6 +335,14 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
             icon: Icon(Icons.arrow_back_ios, size: 20),
             onPressed: () => Navigator.of(context).pop(),
           ),
+          actions: [
+            // Add sync button to app bar
+            IconButton(
+              icon: Icon(Icons.sync, size: 24),
+              onPressed: _syncPendingOrders,
+              tooltip: 'Sync pending orders',
+            ),
+          ],
           centerTitle: true,
           elevation: 0,
           backgroundColor: Colors.white,
@@ -356,28 +531,22 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
       child: ListView.builder(
         controller: _scrollController,
         padding: EdgeInsets.all(16),
-        itemCount: _orders.length + (_isLoadingMore ? 1 : 0),
+        itemCount: _orders.length,
         itemBuilder: (context, index) {
-          if (index < _orders.length) {
-            return _buildOrderCard(_orders[index]);
-          } else {
-            return Center(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: CircularProgressIndicator(color: accentColor),
-              ),
-            );
-          }
+          return _buildOrderCard(_orders[index]);
         },
       ),
     );
   }
 
   Widget _buildOrderCard(OrderHistoryData order) {
-    final dateFormat = DateFormat('MMM dd, yyyy');
-    final timeFormat = DateFormat('hh:mm a');
+    // Use DateFormatter for proper timezone conversion
+    final dateTimeFormatted = DateFormatter.formatDateAndTime(order.createdAt);
     // Change currency from $ to ₹
     final currencyFormat = NumberFormat.currency(symbol: '₹', decimalDigits: 2);
+    
+    // Use the actual isSynced field instead of checking id
+    final bool isPendingSync = !order.isSynced;
     
     return AnimatedContainer(
       duration: Duration(milliseconds: 300),
@@ -425,13 +594,15 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
                       ),
                     ),
                     SizedBox(width: 8),
-                    _buildStatusBadge('Completed'),
+                    // Use the actual syncStatus field instead of a ternary operator
+                    _buildStatusBadge(order.syncStatus == "pending" ? 'Pending Sync' : 
+                                      order.syncStatus == "failed" ? 'Sync Failed' : 'Synced'),
                   ],
                 ),
                 SizedBox(height: 6),
-                // Date and time
+                // Date and time with proper timezone conversion
                 Text(
-                  'Date: ${dateFormat.format(order.createdAt)} | Time: ${timeFormat.format(order.createdAt)}',
+                  'Date: ${dateTimeFormatted['date']} | Time: ${dateTimeFormatted['time']}',
                   style: TextStyle(
                     fontSize: 14,
                     color: textSecondary,
@@ -583,6 +754,18 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> with SingleTick
       case 'cancelled':
         badgeColor = errorColor;
         textColor = errorColor;
+        break;
+      case 'pending sync':
+        badgeColor = warningColor;
+        textColor = warningColor;
+        break;
+      case 'sync failed':
+        badgeColor = errorColor;
+        textColor = errorColor;
+        break;
+      case 'synced':
+        badgeColor = successColor;
+        textColor = successColor;
         break;
       default:
         badgeColor = accentColor;

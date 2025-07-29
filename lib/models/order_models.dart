@@ -160,6 +160,9 @@ class OrderHistoryData {
   final DateTime updatedAt;
   final List<OrderItemData> items;
   final UserData user;
+  // Add new fields for sync status
+  final bool isSynced;
+  final String syncStatus;
 
   OrderHistoryData({
     required this.id,
@@ -171,6 +174,9 @@ class OrderHistoryData {
     required this.updatedAt,
     required this.items,
     required this.user,
+    // Add new parameters with default values
+    this.isSynced = true,
+    this.syncStatus = "synced",
   });
 
   factory OrderHistoryData.fromJson(Map<String, dynamic> json) {
@@ -197,6 +203,9 @@ class OrderHistoryData {
       user: json['user'] != null
           ? UserData.fromJson(json['user'])
           : UserData(id: 0, name: '', email: '', role: '', emailVerified: false),
+      // Server orders are always synced
+      isSynced: true,
+      syncStatus: "synced",
     );
   }
 }

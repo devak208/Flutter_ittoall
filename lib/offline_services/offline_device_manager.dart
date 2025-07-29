@@ -6,6 +6,8 @@ import '../services/connectivity_service.dart';
 import '../services/api_service.dart';
 import '../utils/device_utils.dart';
 import '../services/device_approval_cache_service.dart';
+import '../services/order_cache_service.dart';
+import '../screens/access_request_screen.dart';
 class OfflineDeviceManager {
   // Singleton pattern
   static final OfflineDeviceManager _instance = OfflineDeviceManager._internal();
@@ -27,7 +29,62 @@ class OfflineDeviceManager {
       
       // First check if we have internet connectivity
       bool isConnected = await _connectivityService.checkConnectivity();
+
+      // Check for pending orders and sync them first before device approval check
+      final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+      if (pendingOrders.isNotEmpty) {
+        print('OfflineDeviceManager: Found ${pendingOrders.length} pending orders. Attempting to sync before device approval check.');
+        
+        if (isConnected) {
+          print('OfflineDeviceManager: Online - attempting to sync ${pendingOrders.length} pending orders');
+          
+          // Attempt to sync pending orders
+          bool syncSuccess = await OrderCacheService.instance.syncPendingOrders();
+          
+          if (syncSuccess) {
+            print('OfflineDeviceManager: Successfully synced pending orders. Now checking device approval.');
+            // After successful sync, check for any remaining pending orders
+            final remainingOrders = await OrderCacheService.instance.getPendingOrders();
+            if (remainingOrders.isNotEmpty) {
+              print('OfflineDeviceManager: Still have ${remainingOrders.length} pending orders after sync. Allowing temporary access.');
+              return {
+                'approved': true,
+                'deviceId': deviceId,
+                'reason': 'pending_orders_partial_sync',
+                'pendingOrdersCount': remainingOrders.length,
+                'temporaryAccess': true,
+                'offline': false,
+              };
+            }
+            // All orders synced successfully, proceed to device approval check
+            print('OfflineDeviceManager: All orders synced successfully. Proceeding with device approval check.');
+          } else {
+            print('OfflineDeviceManager: Failed to sync pending orders. Allowing temporary access to prevent data loss.');
+            return {
+              'approved': true,
+              'deviceId': deviceId,
+              'reason': 'pending_orders_sync_failed',
+              'pendingOrdersCount': pendingOrders.length,
+              'temporaryAccess': true,
+              'offline': false,
+            };
+          }
+        } else {
+          print('OfflineDeviceManager: Offline - cannot sync ${pendingOrders.length} pending orders. Allowing temporary access.');
+          return {
+            'approved': true,
+            'deviceId': deviceId,
+            'reason': 'pending_orders_offline',
+            'pendingOrdersCount': pendingOrders.length,
+            'temporaryAccess': true,
+            'offline': true,
+          };
+        }
+      }
       
+      // No pending orders found, proceed directly with device approval check
+      print('OfflineDeviceManager: No pending orders found. Proceeding directly with device approval check.');
+
       // Get stored approval data
       final storedData = await DeviceApprovalCacheService.instance.getDeviceApproval();
       
@@ -141,6 +198,8 @@ class OfflineDeviceManager {
   // Update the syncDeviceData method in OfflineDeviceManager class
   // Show notification for expired device approval
   void showExpirationNotification(BuildContext context, String message) {
+    if (!context.mounted) return;
+    
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -150,8 +209,12 @@ class OfflineDeviceManager {
           label: 'Register',
           textColor: Colors.white,
           onPressed: () {
-            // Navigate to device registration screen
-            Navigator.pushNamed(context, '/access_request');
+            // Navigate to device registration screen safely
+            if (context.mounted) {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (context) => AccessRequestScreen()),
+              );
+            }
           },
         ),
       ),

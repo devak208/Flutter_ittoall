@@ -12,6 +12,7 @@ import '../services/bluetooth_printer_service.dart';
 import '../components/success_animation.dart';
 import '../main.dart'; // Import to access the global printer service
 import '../utils/device_utils.dart'; // Import for device ID utilities
+import '../services/connectivity_service.dart'; // Import for connectivity check
 // import 'package:app_settings/app_settings.dart';
 
 // Data structure for Bluetooth device
@@ -672,12 +673,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         debugPrint(jsonString);
         debugPrint('=========================');
 
+        // Check connectivity
+        final connectivityService = ConnectivityService();
+        final isConnected = await connectivityService.checkConnectivity();
+
         // Call the API to save order using OrderService
         final orderResponse = await OrderService.createOrder(
           phoneNumber: _phoneController.text.trim(),
           items: cartService.cartItems,
-          orderNumber:
-              invoiceId, // Add this line to pass the invoiceId as orderNumber
+          orderNumber: invoiceId,
         );
 
         if (!orderResponse.success) {
@@ -689,11 +693,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           _isLoading = false;
         });
 
-        // Show success animation
+        // Show success animation with appropriate message based on connectivity
         showSuccessAnimation(
           context,
-          title: 'Bill Printed & Saved!',
-          subtitle: 'Your order has been printed and saved successfully',
+          title: isConnected ? 'Bill Printed & Saved!' : 'Bill Printed & Saved Offline!',
+          subtitle: isConnected 
+              ? 'Your order has been printed and saved successfully'
+              : 'Your order has been printed and saved offline. It will be synced when online.',
           onComplete: () {
             // Clear cart and navigate back after animation
             cartService.clearCart();
@@ -703,20 +709,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           },
         );
       } catch (e) {
-        // Printing or saving failed
-        debugPrint('Error during printing or saving: $e');
+        // Close the printing dialog
+        Navigator.of(context).pop();
+
         setState(() => _isLoading = false);
-        _showSnackBar('Error: ${e.toString()}', backgroundColor: errorColor);
-      } finally {
-        // Close printing dialog when done
-        if (mounted && Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
+
+        _showSnackBar(
+          'Error: ${e.toString()}',
+          backgroundColor: errorColor,
+        );
       }
     } catch (e) {
-      // General error handling
       setState(() => _isLoading = false);
-      _showSnackBar('Error: ${e.toString()}', backgroundColor: errorColor);
+
+      _showSnackBar(
+        'Error: ${e.toString()}',
+        backgroundColor: errorColor,
+      );
     }
   }
 

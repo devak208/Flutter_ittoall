@@ -6,7 +6,7 @@ import 'connectivity_service.dart';
 import 'device_approval_storage.dart';
 import 'device_approval_cache_service.dart';
 class ApiService {
-  static const String baseUrl = 'http://192.168.35.156:5000/api/v1';
+  static const String baseUrl = 'http://192.168.101.56:5000/api/v1';
   static final ConnectivityService _connectivityService = ConnectivityService();
   
   // Initialize the API service

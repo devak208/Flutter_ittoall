@@ -6,9 +6,10 @@ import '../models/api_models.dart';
 import '../utils/device_utils.dart';
 import 'api_service.dart';
 import 'connectivity_service.dart';
+import 'order_cache_service.dart';
 
 class AuthService {
-  static const String baseUrl = 'http://192.168.35.156:5000/api'; // Updated to use localhost
+  static const String baseUrl = 'http://192.168.101.56:5000/api'; // Updated to use localhost
   static const String _sessionKey = 'session_data';
   static const String _userKey = 'user_data';
 
@@ -404,6 +405,32 @@ class AuthService {
     await prefs.remove(_userKey);
     print('Session and user data cleared');
   }
+  
+  // Clear all user data including cached orders and products
+  static Future<void> clearAllUserData() async {
+    try {
+      print('AuthService: Clearing all user data...');
+      
+      // Clear session and user data
+      await _clearSession();
+      
+      // Clear order cache
+      try {
+        await OrderCacheService.instance.close();
+        print('AuthService: Order cache cleared');
+      } catch (e) {
+        print('AuthService: Error clearing order cache: $e');
+      }
+      
+      // Clear shared preferences completely
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+      
+      print('AuthService: All user data cleared successfully');
+    } catch (e) {
+      print('AuthService: Error clearing all user data: $e');
+    }
+  }
 
   // Check token validity specifically for home page
   static Future<Map<String, dynamic>> validateTokenForHome() async {
@@ -476,11 +503,73 @@ class AuthService {
   // Check device approval - utility method
   // Add this to your existing AuthService class
   
-  // Check device approval with offline support
+  // Check device approval with offline support and pending orders consideration
   static Future<Map<String, dynamic>> checkDeviceApproval() async {
     try {
       String deviceId = await DeviceUtils.getDeviceId();
       print('AuthService: Checking device approval for device: $deviceId');
+      
+      // CRITICAL: Check for pending orders first and sync them before device approval check
+      try {
+        final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+        if (pendingOrders.isNotEmpty) {
+          print('AuthService: Found ${pendingOrders.length} pending orders. Attempting to sync before device approval check.');
+          
+          // Check if we're online to sync orders
+          bool isConnected = ConnectivityService().isConnected;
+          if (isConnected) {
+            print('AuthService: Online - attempting to sync ${pendingOrders.length} pending orders');
+            
+            // Attempt to sync pending orders
+            bool syncSuccess = await OrderCacheService.instance.syncPendingOrders();
+            
+            if (syncSuccess) {
+              print('AuthService: Successfully synced pending orders. Now checking device approval.');
+              // After successful sync, check for any remaining pending orders
+              final remainingOrders = await OrderCacheService.instance.getPendingOrders();
+              if (remainingOrders.isNotEmpty) {
+                print('AuthService: Still have ${remainingOrders.length} pending orders after sync. Allowing temporary access.');
+                return {
+                  'approved': true,
+                  'deviceId': deviceId,
+                  'reason': 'pending_orders_partial_sync',
+                  'pendingOrdersCount': remainingOrders.length,
+                  'temporaryAccess': true,
+                  'offline': false,
+                };
+              }
+              // All orders synced successfully, now proceed to device approval check
+              print('AuthService: All orders synced successfully. Proceeding with device approval check.');
+            } else {
+              print('AuthService: Failed to sync pending orders. Allowing temporary access to prevent data loss.');
+              return {
+                'approved': true,
+                'deviceId': deviceId,
+                'reason': 'pending_orders_sync_failed',
+                'pendingOrdersCount': pendingOrders.length,
+                'temporaryAccess': true,
+                'offline': false,
+              };
+            }
+          } else {
+            print('AuthService: Offline - cannot sync ${pendingOrders.length} pending orders. Allowing temporary access.');
+            return {
+              'approved': true, // Temporarily approve to prevent data loss
+              'deviceId': deviceId,
+              'reason': 'pending_orders_offline',
+              'pendingOrdersCount': pendingOrders.length,
+              'temporaryAccess': true,
+              'offline': true,
+            };
+          }
+        }
+        
+        // No pending orders found, proceed directly with device approval check
+        print('AuthService: No pending orders found. Proceeding directly with device approval check.');
+      } catch (orderCheckError) {
+        print('AuthService: Error checking/syncing pending orders: $orderCheckError');
+        // Continue with device approval check even if order check fails
+      }
       
       DeviceApprovalResponse response = await ApiService.checkDeviceApproval(deviceId);
       
@@ -492,7 +581,27 @@ class AuthService {
           'offline': !ConnectivityService().isConnected,
         };
       } else {
-        print('AuthService: Device is not approved or disabled');
+        // Check for pending orders before rejecting device approval
+        try {
+          final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+          if (pendingOrders.isNotEmpty) {
+            print('AuthService: Device not approved but has ${pendingOrders.length} pending orders. Allowing temporary access.');
+            return {
+              'approved': true, // Temporarily approve to allow order sync
+              'deviceId': deviceId,
+              'reason': 'pending_orders_override',
+              'pendingOrdersCount': pendingOrders.length,
+              'temporaryAccess': true,
+              'offline': !ConnectivityService().isConnected,
+            };
+          } else {
+            print('AuthService: Device is not approved or disabled');
+          }
+        } catch (orderCheckError) {
+          print('AuthService: Error checking pending orders: $orderCheckError');
+          print('AuthService: Device is not approved or disabled (with pending orders check error)');
+        }
+        
         return {
           'approved': false,
           'deviceId': deviceId,
@@ -502,6 +611,27 @@ class AuthService {
       }
     } catch (e) {
       print('AuthService: Error checking device approval: $e');
+      
+        // On network error, check for pending orders and allow temporary access if needed
+      try {
+        final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+        if (pendingOrders.isNotEmpty) {
+          print('AuthService: Network error but has ${pendingOrders.length} pending orders. Allowing temporary access.');
+          return {
+            'approved': true, // Temporarily approve to prevent data loss
+            'reason': 'network_error_with_pending_orders',
+            'pendingOrdersCount': pendingOrders.length,
+            'temporaryAccess': true,
+            'error': e.toString(),
+            'offline': !ConnectivityService().isConnected,
+          };
+        } else {
+          print('AuthService: Network error and no pending orders');
+        }
+      } catch (orderCheckError) {
+        print('AuthService: Error checking pending orders during network error: $orderCheckError');
+      }
+      
       return {
         'approved': false,
         'reason': 'network_error',
@@ -518,6 +648,22 @@ class AuthService {
       
       // First check device approval
       var deviceResult = await checkDeviceApproval();
+      
+      // Check if device approval was bypassed due to pending orders
+      if (deviceResult['temporaryAccess'] == true) {
+        print('AuthService: Device has temporary access due to pending orders');
+        // Allow to continue but mark that we need to check again later
+        // After orders are synced, we'll need to do a proper device check
+        return {
+          'valid': true,
+          'user': _currentUser,
+          'reason': 'temporary_device_access',
+          'message': 'Temporary access granted for order sync',
+          'deviceResult': deviceResult,
+          'needsDeviceRecheck': true,
+        };
+      }
+      
       if (!deviceResult['approved']) {
         print('AuthService: Device not approved, clearing session');
         await _clearSession();

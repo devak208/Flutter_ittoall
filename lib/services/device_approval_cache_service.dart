@@ -4,6 +4,7 @@ import '../models/device_approval.dart';
 import '../models/api_models.dart';
 import '../utils/device_utils.dart';
 import 'api_service.dart';
+import 'order_cache_service.dart';
 
 class DeviceApprovalCacheService {
   static const String _boxName = 'device_approval';
@@ -175,6 +176,7 @@ class DeviceApprovalCacheService {
   }
   
   /// Sync device approval data with server
+  /// Enhanced to handle expiration with pending orders check
   Future<bool> syncDeviceApproval({bool forceRefresh = false}) async {
     try {
       await init();
@@ -186,7 +188,16 @@ class DeviceApprovalCacheService {
       
       // Check if the device was not found (404 response)
       if (!response.success && response.message.contains('not found')) {
-        print('Device not found on server, clearing local data');
+        print('Device not found on server');
+        
+        // Before clearing data, check for pending orders
+        final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+        if (pendingOrders.isNotEmpty) {
+          print('Device not found but has ${pendingOrders.length} pending orders. Keeping data until orders are synced.');
+          return false;
+        }
+        
+        print('No pending orders. Clearing device approval data.');
         await clearDeviceApproval();
         return false;
       }
