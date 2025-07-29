@@ -20,6 +20,46 @@ class OfflineDeviceManager {
   
   final ConnectivityService _connectivityService = ConnectivityService();
   
+  // Helper method to sync pending orders before device check
+  Future<void> _syncPendingOrdersBeforeDeviceCheck() async {
+    try {
+      print('OfflineDeviceManager: Checking for pending orders before device validation...');
+      
+      final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+      if (pendingOrders.isEmpty) {
+        print('OfflineDeviceManager: No pending orders found.');
+        return;
+      }
+      
+      print('OfflineDeviceManager: Found ${pendingOrders.length} pending orders. Attempting to sync.');
+      
+      // Check if we're online
+      bool isConnected = await _connectivityService.checkConnectivity();
+      if (!isConnected) {
+        print('OfflineDeviceManager: Device is offline, cannot sync pending orders.');
+        return;
+      }
+      
+      print('OfflineDeviceManager: Attempting to sync ${pendingOrders.length} pending orders.');
+      
+      // Attempt to sync pending orders
+      bool syncSuccess = await OrderCacheService.instance.syncPendingOrders();
+      
+      if (syncSuccess) {
+        final remainingOrders = await OrderCacheService.instance.getPendingOrders();
+        if (remainingOrders.isEmpty) {
+          print('OfflineDeviceManager: All pending orders successfully synced with server.');
+        } else {
+          print('OfflineDeviceManager: Partially synced orders. ${remainingOrders.length} orders still pending.');
+        }
+      } else {
+        print('OfflineDeviceManager: Failed to sync pending orders with server.');
+      }
+    } catch (e) {
+      print('OfflineDeviceManager: Error syncing pending orders before device check: $e');
+    }
+  }
+  
   // Check device approval status with offline support
   // Update the checkDeviceStatus method in OfflineDeviceManager class
   Future<Map<String, dynamic>> checkDeviceStatus() async {
@@ -30,15 +70,18 @@ class OfflineDeviceManager {
       // First check if we have internet connectivity
       bool isConnected = await _connectivityService.checkConnectivity();
 
+      // CRITICAL: Always sync pending orders first before any device approval check
+      await _syncPendingOrdersBeforeDeviceCheck();
+
       // Check for pending orders and sync them first before device approval check
       final pendingOrders = await OrderCacheService.instance.getPendingOrders();
       if (pendingOrders.isNotEmpty) {
-        print('OfflineDeviceManager: Found ${pendingOrders.length} pending orders. Attempting to sync before device approval check.');
+        print('OfflineDeviceManager: Found ${pendingOrders.length} pending orders after initial sync attempt.');
         
         if (isConnected) {
-          print('OfflineDeviceManager: Online - attempting to sync ${pendingOrders.length} pending orders');
+          print('OfflineDeviceManager: Online - attempting final sync of ${pendingOrders.length} pending orders');
           
-          // Attempt to sync pending orders
+          // Final attempt to sync pending orders
           bool syncSuccess = await OrderCacheService.instance.syncPendingOrders();
           
           if (syncSuccess) {

@@ -323,6 +323,51 @@ class AuthService {
 
   // --- Private Helper Methods ---
 
+  // Helper method to sync pending orders before device validation
+  static Future<void> _syncPendingOrdersBeforeValidation() async {
+    try {
+      print('AuthService: Checking for pending orders before validation...');
+      
+      final pendingOrders = await OrderCacheService.instance.getPendingOrders();
+      if (pendingOrders.isEmpty) {
+        print('AuthService: No pending orders found.');
+        return;
+      }
+      
+      print('AuthService: Found ${pendingOrders.length} pending orders. Attempting to sync with current token.');
+      
+      // Check if we're online and have a valid token
+      bool isConnected = ConnectivityService().isConnected;
+      if (!isConnected) {
+        print('AuthService: Device is offline, cannot sync pending orders.');
+        return;
+      }
+      
+      if (token == null) {
+        print('AuthService: No authentication token available for syncing orders.');
+        return;
+      }
+      
+      print('AuthService: Attempting to sync ${pendingOrders.length} pending orders with token: ${token!.substring(0, 20)}...');
+      
+      // Attempt to sync pending orders
+      bool syncSuccess = await OrderCacheService.instance.syncPendingOrders();
+      
+      if (syncSuccess) {
+        final remainingOrders = await OrderCacheService.instance.getPendingOrders();
+        if (remainingOrders.isEmpty) {
+          print('AuthService: All pending orders successfully synced with server.');
+        } else {
+          print('AuthService: Partially synced orders. ${remainingOrders.length} orders still pending.');
+        }
+      } else {
+        print('AuthService: Failed to sync pending orders with server.');
+      }
+    } catch (e) {
+      print('AuthService: Error syncing pending orders before validation: $e');
+    }
+  }
+
   // Save session to SharedPreferences
   static Future<void> _saveSessionToStorage() async {
     if (_currentSession == null) {
@@ -646,7 +691,10 @@ class AuthService {
     try {
       print('AuthService: Starting combined validation...');
       
-      // First check device approval
+      // CRITICAL: Before any device approval check, sync pending orders first
+      await _syncPendingOrdersBeforeValidation();
+      
+      // Now check device approval
       var deviceResult = await checkDeviceApproval();
       
       // Check if device approval was bypassed due to pending orders
@@ -665,7 +713,28 @@ class AuthService {
       }
       
       if (!deviceResult['approved']) {
-        print('AuthService: Device not approved, clearing session');
+        print('AuthService: Device not approved, ensuring all orders are synced before clearing session');
+        
+        // Final attempt to sync any remaining orders before clearing session
+        await _syncPendingOrdersBeforeValidation();
+        
+        // Check one more time for any remaining orders
+        final remainingOrders = await OrderCacheService.instance.getPendingOrders();
+        if (remainingOrders.isNotEmpty) {
+          print('AuthService: WARNING - Device not approved but still has ${remainingOrders.length} unsynced orders. Allowing temporary access.');
+          return {
+            'valid': true, // Allow temporary access to prevent data loss
+            'user': _currentUser,
+            'reason': 'device_not_approved_but_pending_orders',
+            'message': 'Device not approved but has pending orders. Temporary access granted.',
+            'deviceResult': deviceResult,
+            'pendingOrdersCount': remainingOrders.length,
+            'temporaryAccess': true,
+            'needsDeviceRecheck': true,
+          };
+        }
+        
+        print('AuthService: All orders synced, now clearing session');
         await _clearSession();
         return {
           'valid': false,
